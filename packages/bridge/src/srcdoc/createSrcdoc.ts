@@ -61,6 +61,14 @@ export interface CreateSrcdocOptions {
    * (`Access-Control-Allow-Origin`)로 응답해야 하며, 아니면 엔트리 로드 자체가 실패한다. 기본은 속성 없음.
    */
   readonly crossOrigin?: 'anonymous'
+  /**
+   * 템플릿 웹폰트 스타일시트 URL(최대 `MAX_FONT_STYLESHEETS`개). 플랫폼이 카탈로그 폰트를 assetOrigin에 미러링한
+   * `fonts.css`만 받는다 — origin이 assetOrigin이고 userinfo·쿼리·프래그먼트가 없으며 경로가
+   * `…/_webfonts/v1/<slug>/<rev>/fonts.css` 모양이어야 한다(퍼센트 인코딩 불가). 같은 주소는 한 번만 싣는다.
+   * 주어진 순서대로 `<link rel="stylesheet">`로 CSP meta 바로 뒤에 실린다(crossorigin 속성 없음). CSP는 바뀌지 않는다
+   * (style-src·font-src가 이미 assetOrigin을 연다). 잘못된 항목이 하나라도 있으면 TypeError.
+   */
+  readonly fontStylesheets?: readonly string[]
 }
 
 /** mediaOrigins 최대 개수. */
@@ -68,6 +76,16 @@ export const MAX_MEDIA_ORIGINS = 20
 
 /** frameOrigins 최대 개수. */
 export const MAX_FRAME_ORIGINS = 10
+
+/** fontStylesheets 최대 개수(템플릿 `fonts.json` 상한과 같다). */
+export const MAX_FONT_STYLESHEETS = 4
+
+/**
+ * 미러링한 웹폰트 스타일시트 경로 — `…/_webfonts/v1/<slug>/<rev>/fonts.css`. 앞 구간은 assetOrigin의 접두(예:
+ * `/3pp-templates`)라 자유지만 각 구간은 퍼센트 인코딩·백슬래시 없는 평범한 이름이어야 한다.
+ */
+const WEBFONTS_PATH_RE =
+  /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/_webfonts\/v1\/[a-z0-9]+(?:-[a-z0-9]+)*\/[1-9][0-9]{0,5}\/fonts\.css$/
 
 /** `buildFrameCsp`의 선택 옵션(`createSrcdoc`의 같은 이름 옵션). */
 export interface FrameCspOptions {
@@ -153,6 +171,44 @@ function normalizeMediaOrigins(value: unknown): readonly string[] {
 
 function normalizeFrameOrigins(value: unknown): readonly string[] {
   return normalizeHttpsOrigins('frameOrigins', value, MAX_FRAME_ORIGINS)
+}
+
+/**
+ * 웹폰트 스타일시트 URL 목록을 검증한다 — assetOrigin의 `…/_webfonts/v1/<slug>/<rev>/fonts.css`만, userinfo 없음,
+ * 최대 `MAX_FONT_STYLESHEETS`개. 조용히 버리지 않고 하나라도 틀리면 던진다. 순서는 그대로 둔다.
+ */
+function normalizeFontStylesheets(value: unknown, assetOrigin: string): readonly string[] {
+  if (value === undefined) return Object.freeze([])
+  if (!Array.isArray(value)) {
+    throw new TypeError('[bstage-bridge] fontStylesheets는 배열이어야 합니다')
+  }
+  if (value.length > MAX_FONT_STYLESHEETS) {
+    throw new TypeError(`[bstage-bridge] fontStylesheets는 최대 ${MAX_FONT_STYLESHEETS}개입니다`)
+  }
+  // 같은 주소가 두 번 오면 한 번만 싣는다(첫 위치 유지).
+  const hrefs = value.map((item: unknown) => assertFontStylesheet(item, assetOrigin))
+  return Object.freeze(hrefs.filter((href, i) => hrefs.indexOf(href) === i))
+}
+
+function assertFontStylesheet(value: unknown, assetOrigin: string): string {
+  if (typeof value !== 'string') {
+    throw new TypeError('[bstage-bridge] fontStylesheets 항목은 문자열이어야 합니다')
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new TypeError('[bstage-bridge] fontStylesheets 항목이 URL이 아닙니다')
+  }
+  if (parsed.origin !== assetOrigin || parsed.username || parsed.password) {
+    throw new TypeError('[bstage-bridge] fontStylesheets 항목은 assetOrigin에 있어야 합니다')
+  }
+  if (parsed.search || parsed.hash || !WEBFONTS_PATH_RE.test(parsed.pathname)) {
+    throw new TypeError(
+      '[bstage-bridge] fontStylesheets 항목은 …/_webfonts/v1/<slug>/<rev>/fonts.css여야 합니다(쿼리·프래그먼트 없음)',
+    )
+  }
+  return parsed.href
 }
 
 function normalizeImagesAnyHttps(value: unknown): boolean {
@@ -302,7 +358,7 @@ function bootstrapScript(o: {
  *
  * iframe 속성은 `IFRAME_ATTRIBUTES`(sandbox="allow-scripts" 등)를 쓴다.
  *
- * @throws TypeError 입력이 형식에 맞지 않을 때(잘못된 nonce·세션·origin·엔트리·요소 이름·mediaOrigins·imagesAnyHttps·frameOrigins·crossOrigin)
+ * @throws TypeError 입력이 형식에 맞지 않을 때(잘못된 nonce·세션·origin·엔트리·요소 이름·mediaOrigins·imagesAnyHttps·frameOrigins·crossOrigin·fontStylesheets)
  */
 export function createSrcdoc(options: CreateSrcdocOptions): string {
   const { nonce, session, title, elementName } = options
@@ -322,6 +378,7 @@ export function createSrcdoc(options: CreateSrcdocOptions): string {
   if (crossOrigin !== undefined && crossOrigin !== 'anonymous') {
     throw new TypeError("[bstage-bridge] crossOrigin은 'anonymous'만 받습니다")
   }
+  const fontStylesheets = normalizeFontStylesheets(options.fontStylesheets, assetOrigin)
 
   const csp = buildFrameCsp(nonce, assetOrigin, mediaOrigins, { imagesAnyHttps, frameOrigins })
   const script = bootstrapScript({ session, hostOrigin, entryUrl, elementName, crossOrigin })
@@ -341,6 +398,8 @@ export function createSrcdoc(options: CreateSrcdocOptions): string {
     '<head>',
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}">`,
+    // 웹폰트 스타일시트는 CSP meta 뒤에 둬야 정책이 적용된다. 주지 않으면 줄 자체가 없다(이전 문서와 같다).
+    ...fontStylesheets.map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(title)}</title>`,
     // body 높이를 콘텐츠 높이로 잰다 — documentElement.scrollHeight는 뷰포트 이상이라 줄어들지 못한다.

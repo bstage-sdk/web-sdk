@@ -82,8 +82,27 @@ describe('정체성 값 방어', () => {
 })
 
 describe('관리 영역 버전', () => {
-  it('본문이 바뀌었으므로 19이다', () => {
-    expect(AGENTS_MANAGED_VERSION).toBe(20)
+  it('본문이 바뀌었으므로 21이다', () => {
+    expect(AGENTS_MANAGED_VERSION).toBe(21)
+  })
+})
+
+describe('웹폰트 안내', () => {
+  it.each([
+    ['sdk', ['src/pages/<경로>/fonts.json']],
+    ['liquid', ['public/{user|admin}/{name}/fonts.json']],
+    ['mixed', ['src/pages/<경로>/fonts.json', 'public/{user|admin}/{name}/fonts.json']],
+  ] as const)('%s 본문은 외부 폰트 링크 대신 fonts.json을 안내한다', (kind, paths) => {
+    const body = agentsManagedBody({ ...opts, kind })
+    for (const path of paths) expect(body).toContain(path)
+    expect(body).toContain('@import')
+    expect(body).toContain('GET /api/v1/webfonts')
+  })
+
+  it('sdk 본문은 위젯이 아직 지원되지 않는다고 적는다', () => {
+    expect(agentsManagedBody({ ...opts, kind: 'sdk' })).toContain(
+      '위젯(`src/slots`)은 아직 지원하지 않는다',
+    )
   })
 })
 

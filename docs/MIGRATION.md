@@ -51,6 +51,28 @@
 
 ---
 
+## → bridge 0.21.0 · ai-toolkit 0.21.0
+
+### 템플릿 웹폰트는 `fonts.json`으로(AGENTS.md v21) — `자동` · `선택`
+
+**영향**
+
+- 웹폰트를 쓰려는 템플릿 프로젝트(sdk 페이지 · liquid 페이지). 외부 폰트(Google Fonts 등)를 `<link>`·CSS `@import`로 넣어 둔 템플릿이 있으면 해당됩니다.
+- `AGENTS.md` 관리 영역은 모든 프로젝트가 v21로 갱신 대상입니다. 마커가 `v=20` 이하이면 `bstage doctor`가 갱신 필요로 보고합니다.
+- 격리 프레임을 직접 만드는 호스트는 bridge `createSrcdoc`의 새 선택 옵션 `fontStylesheets`를 쓸 수 있습니다. 주지 않으면 문서가 이전과 같습니다.
+
+**변경 내용**
+
+- 페이지 폴더에 `fonts.json`(카탈로그 폰트 이름 배열, 최대 4개, 예: `["Gowun Batang","Jua"]`)을 두면 플랫폼이 자체 CDN에 올린 폰트를 붙여 줍니다. 위치는 sdk가 `src/pages/<경로>/fonts.json`, liquid가 `public/{user|admin}/<이름>/fonts.json`입니다. 카탈로그 목록은 콘솔 API `GET /api/v1/webfonts`, 카탈로그에 없는 이름은 빌드가 실패합니다. 위젯(`src/slots`)은 아직 지원하지 않습니다.
+- 방문자 브라우저는 외부 폰트 서버에 요청하지 않으며, 격리 프레임 CSP는 넓어지지 않습니다.
+- bridge: `createSrcdoc({ fontStylesheets })` — assetOrigin의 `/_webfonts/` 아래 `.css`만 받아(최대 4개, 틀리면 `TypeError`) CSP meta 바로 뒤에 `<link rel="stylesheet">`로 싣습니다.
+- 스킬(`bstage-template` · `bstage-liquid`)과 `AGENTS.md` 관리 영역(v21)이 이 내용을 안내합니다.
+
+**적용**
+
+1. (자동) `npx @bstage-sdk/cli@latest ai update` — 스킬과 `AGENTS.md` 관리 영역을 갱신합니다.
+2. (판단 · 선택) 외부 폰트 `<link>`·`@import`가 있으면 지우고, 그 폰트가 카탈로그에 있으면 페이지 폴더의 `fonts.json`에 이름을 적은 뒤 CSS에서 `font-family: '<이름>', <대체 글꼴>`로 참조합니다. 카탈로그에 없는 폰트는 대체 글꼴로 바꿉니다.
+
 ## → core 0.20.0
 
 ### 페이지 위치 쿼리를 8192자까지 받는다 — `자동` · `선택`

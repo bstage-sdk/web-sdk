@@ -253,6 +253,7 @@ Shadow DOM은 **스타일 격리**이지 **보안 격리**가 아닙니다. 템�
 - 직접 호출에는 브리지의 목적지·상한 검사가 적용되지 않고 `Origin: null`로 나갑니다. 프레임을 띄우는 호스트는 호스트 origin 쿠키를 `SameSite=Lax`/`Strict`로 두고, CORS에 `null` origin을 허용하지 않으며, 쿠키 인증 상태 변경 엔드포인트의 CSRF 방어를 유지해야 합니다 — 자세한 맞바꿈은 `@bstage-sdk/bridge` README "프레임 네트워크".
 - 토큰(쿠키·Authorization)은 프레임에 들어가지 않습니다. 프레임은 응답의 상태·content-type·본문만 받습니다. 쿠키·`localStorage`·호스트 DOM에도 접근할 수 없습니다.
 - 템플릿 코드는 바꿀 필요 없이 브리지를 지원하는 SDK로 다시 빌드하면 됩니다(옛 번들은 inline으로만 돕니다). core·react가 프레임 안인지 스스로 판별해 `BstageClient`·로케일·`useNavigation`을 브리지로 보냅니다. 단, 쿠키·`localStorage`·`location`을 직접 쓰는 템플릿은 격리 환경에서 동작이 달라집니다.
+- 프레임 높이는 브리지 `resize` 보고(프레임 `body` 높이)로 호스트가 정합니다. 따라서 프레임 안의 `vh`·`%` 높이는 화면이 아니라 iframe 높이 기준이고, 콘텐츠가 스스로 높이를 만들지 않는 화면은 높이가 고정됩니다 — 템플릿 작성 안내는 [GETTING_STARTED.md](./GETTING_STARTED.md) "격리 페이지의 높이".
 
 ---
 
