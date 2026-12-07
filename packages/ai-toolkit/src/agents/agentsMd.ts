@@ -171,6 +171,7 @@ function sdkForbidBullets(): string {
 - \`createTemplate()\` 호출의 인자 구조를 임의로 변경하지 않는다 — 빌드 파이프라인이 파싱에 실패할 수 있다
 - \`@bstage-sdk/core\`를 직접 import하여 \`createWebComponent()\`를 호출하지 않는다 — \`@bstage-sdk/react\`의 API만 사용
 - 전역 CSS 파일(\`<link>\`, 외부 스타일시트)을 사용하지 않는다 — Shadow DOM 내부에 적용되지 않는다.
+- 외부 폰트 링크(Google Fonts 등의 \`<link>\`·CSS \`@import\`)를 넣지 않는다. 웹폰트가 필요하면 페이지 폴더에 \`src/pages/<경로>/fonts.json\`(카탈로그 폰트 이름 배열, 최대 4개, 예: \`["Gowun Batang","Jua"]\`)을 두고 CSS에서 \`font-family: 'Gowun Batang', serif\`처럼 대체 글꼴과 함께 참조한다 — 플랫폼이 자체 CDN에 올린 폰트를 붙여 준다. 카탈로그 목록은 콘솔 주소의 \`GET /api/v1/webfonts\`(로그인 불필요, 예: \`https://bskit.bstage.in/api/v1/webfonts\`)로 본다. 카탈로그에 없는 이름·형식 오류는 콘솔 빌드(게시)에서 거절된다(빌드 실패, 또는 폰트 없이 게시) — 로컬 \`bstage build\`·dev 서버는 fonts.json을 검사하지 않고 폰트도 붙이지 않으므로 로컬 통과를 근거로 삼지 않는다(콘솔 미리보기에서는 보인다). 위젯(\`src/slots\`)은 아직 지원하지 않는다
 - **\`import './style.css'\`로 스타일을 넣지 않는다 — 콘솔이 만든 빌드에서 사라진다.** 로컬 개발 화면에서는 적용되어 눈치채기 어렵다. CSS 파일을 쓰려면 \`import css from './style.css?inline'\`으로 문자열을 가져와 \`createTemplate(..., { styles: css })\`에 넘기거나 컴포넌트 안 \`<style>{css}</style>\`로 렌더한다. inline \`style={{}}\`도 된다
 - UI 색·타이포·그림자를 hex/rgb로 하드코딩하지 않는다 — 위 '디자인' 섹션의 디자인 토큰을 사용
 - 앱키(APP ID \`bsa_…\`·APP KEY \`bsp_…\`, 운영자 화면 게이트웨이 \`bsm_…\`)를 소스 코드에 리터럴로 넣지 않는다 — 인증 값은 \`.env\`(커밋 안 됨)에서 \`import.meta.env.VITE_BSTAGE_*\`로만 주입한다. pre-commit 훅이 커밋 전 검출·차단하며 \`--no-verify\`로 우회하지 않는다
@@ -254,7 +255,8 @@ function liquidForbidBullets(): string {
 - 규약 밖 경로에 템플릿을 두지 않는다 — 깊이가 다르면 무시된다
 - 에셋(이미지·영상)을 레포에 두고 상대 경로로 참조하지 않는다 — 게시 후 깨진다. 콘솔 화면의 스테이지 > 미디어에 올려 받은 URL을 절대 주소로 넣는다(이미지·영상만 올릴 수 있고 허용 형식·용량 한도는 업로드할 때 화면이 알려 준다). 로컬 프리뷰에서는 상대 경로도 보이므로 프리뷰 결과를 근거로 삼지 않는다
 - 플랫폼이 넣어 주는 데이터의 이름·구조를 추측하지 않는다 — 최상위 이름은 위 '플랫폼이 넣는 데이터' 절이 전부이고, 그 안의 필드는 실제 렌더 결과로 확인한다
-- \`{% render %}\`·\`{% include %}\`(파셜)를 쓰지 않는다 — 게시된 화면에서 빈 문자열이 된다(로컬 프리뷰에서만 동작). 템플릿은 \`template.liquid\` 한 파일에 담는다`
+- \`{% render %}\`·\`{% include %}\`(파셜)를 쓰지 않는다 — 게시된 화면에서 빈 문자열이 된다(로컬 프리뷰에서만 동작). 템플릿은 \`template.liquid\` 한 파일에 담는다
+- 외부 폰트 링크(Google Fonts 등의 \`<link>\`·CSS \`@import\`)를 넣지 않는다. 웹폰트가 필요하면 템플릿 폴더에 \`public/{user|admin}/{name}/fonts.json\`(카탈로그 폰트 이름 배열, 최대 4개, 예: \`["Gowun Batang","Jua"]\`)을 두고 CSS에서 \`font-family: 'Gowun Batang', serif\`처럼 대체 글꼴과 함께 참조한다 — 플랫폼이 자체 CDN에 올린 폰트를 붙여 준다. 카탈로그 목록은 콘솔 주소의 \`GET /api/v1/webfonts\`(로그인 불필요, 예: \`https://bskit.bstage.in/api/v1/webfonts\`)로 본다. 카탈로그에 없는 이름·형식 오류는 콘솔 빌드(게시)에서 거절된다(빌드 실패, 또는 폰트 없이 게시) — 로컬 \`bstage build\`·dev 서버는 fonts.json을 검사하지 않고 폰트도 붙이지 않으므로 로컬 통과를 근거로 삼지 않는다(콘솔 미리보기에서는 보인다)`
 }
 
 /**

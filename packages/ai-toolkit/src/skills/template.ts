@@ -82,6 +82,7 @@ ${designGuideSection(target)}
 # 함정 (SDK 설계 제약 — 어기면 런타임·빌드가 깨짐)
 
 - **CSS는 Shadow DOM 안으로 넣어야 한다**: 템플릿은 Shadow DOM에 마운트된다. **\`import './style.css'\`는 콘솔이 만든 빌드에서 조용히 사라진다** — 로컬 개발 화면에서는 적용되므로 "로컬에선 되는데 게시하면 스타일이 없다"로 나타난다. 쓸 수 있는 건 둘뿐이다: ① \`createTemplate\`의 \`styles\` 옵션(\`import css from './x.css?inline'\`) ② 컴포넌트 안 \`<style>{cssText}</style>\`. inline \`style={{}}\`도 물론 된다. 전역 CSS(\`<link>\`)는 금지.
+- **웹폰트는 \`fonts.json\`으로만 쓴다**: 외부 폰트 링크(Google Fonts 등의 \`<link>\`·CSS \`@import\`)는 넣지 않는다. 페이지 폴더에 \`src/pages/<경로>/fonts.json\`을 두고 카탈로그 폰트 이름을 배열로 적는다(최대 4개, 예: \`["Gowun Batang","Jua"]\`). CSS에서는 \`font-family: 'Gowun Batang', serif\`처럼 이름 그대로 대체 글꼴과 함께 참조한다 — 플랫폼이 자체 CDN에 올린 폰트를 붙여 준다. 카탈로그 목록은 콘솔 주소의 \`GET /api/v1/webfonts\`(로그인 불필요, 예: \`https://bskit.bstage.in/api/v1/webfonts\`)로 본다. 카탈로그에 없는 이름·형식 오류는 콘솔 빌드(게시)에서 거절된다(빌드 실패, 또는 폰트 없이 게시) — 로컬 \`bstage build\`·dev 서버는 fonts.json을 검사하지 않고 폰트도 붙이지 않으므로 로컬 통과를 근거로 삼지 않는다(콘솔 미리보기에서는 보인다). 위젯(\`src/slots/…\`)은 아직 지원하지 않는다.
 - **IIFE 단일 번들**: 번들은 항상 단일 IIFE. 코드 스플릿·동적 \`import()\` 불가.
 - **\`__bstage_fetch__\` 계약**: 플랫폼이 인증 fetch를 전역으로 주입한다. \`BstageClient\`가 이를 우선 사용하므로, fetch 경로를 우회하지 말 것.
 - **\`slot.context\`는 단방향·read-only**: 호스트→위젯 1회 전달. 위젯이 되돌려 쓰지 않는다.

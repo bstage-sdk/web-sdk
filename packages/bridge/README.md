@@ -72,6 +72,7 @@ iframe.srcdoc = createSrcdoc({
   mediaOrigins, // 선택: 템플릿이 이미지·미디어를 불러올 정확한 https origin(최대 20개)
   imagesAnyHttps, // 선택: true면 img-src에 https: — 모든 https 이미지(기본 false)
   frameOrigins, // 선택: 템플릿이 <iframe>으로 임베드할 정확한 https origin(최대 10개, 기본 frame-src 'none')
+  fontStylesheets, // 선택: 플랫폼이 assetOrigin에 미러링한 웹폰트 fonts.css URL(최대 4개, 아래 "CSP")
 })
 container.appendChild(iframe)
 
@@ -214,21 +215,21 @@ external에 인증을 붙이는 fetch를 주입하지 않습니다. 외부 갈�
 
 ## 요청과 이벤트
 
-| 요청(프레임 → 호스트) | payload                             | 비고                                                   |
-| --------------------- | ----------------------------------- | ------------------------------------------------------ |
-| `fetch`               | `{ url, method?, headers?, body? }` | 위 정책                                                |
-| `navigate`            | `{ path, replace?, reload? }`       | `/`로 시작, `//`·`/\`·공백·제어문자 거절. 옵션은 boolean만 |
-| `back`                | `{}`                                |                                                        |
-| `openExternal`        | `{ url }`                           | https만. 처리기가 없으면 `noopener,noreferrer`로 새 창 |
+| 요청(프레임 → 호스트) | payload                             | 비고                                                                                                                                                                                        |
+| --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch`               | `{ url, method?, headers?, body? }` | 위 정책                                                                                                                                                                                     |
+| `navigate`            | `{ path, replace?, reload? }`       | `/`로 시작, `//`·`/\`·공백·제어문자 거절. 옵션은 boolean만                                                                                                                                  |
+| `back`                | `{}`                                |                                                                                                                                                                                             |
+| `openExternal`        | `{ url }`                           | https만. 처리기가 없으면 `noopener,noreferrer`로 새 창                                                                                                                                      |
 | `navigateExternal`    | `{ url }`                           | 같은 탭 외부 이동. https만(userinfo 거절). 처리기 `navigateExternal`이 이동 여부를 정한다. 처리기가 없으면 `UNSUPPORTED`(새 창으로 대신하지 않음). 프레임당 분당 3회(넘으면 `RATE_LIMITED`) |
-| `toast`               | `{ message, kind? }`                | 500자에서 자름                                         |
-| `resize`              | `{ height }`                        | 0~200000px, rAF 디바운스                               |
-| `track`               | `{ name, params? }`                 | 이름 100자, params 직렬화 4KB                          |
-| `storage`             | `{ op, key, value? }`               | 페이지·위젯(placement) 단위(키 50개, 값 4KB). 기본은 메모리, 호스트가 `storageBackend`를 주입하면 영속. 아래 "storage" |
-| `log`                 | `{ level, message }`                | real phase에서는 버림                                  |
-| `report`              | `{ kind, message, frames, count }`  | 템플릿 에러 보고. 아래 "에러 보고"                     |
-| `session`             | `{ op, body }`                      | 계정 세션 작업. 아래 "계정 세션"                       |
-| `otp`                 | `{ op, body }`                      | SMS OTP 중계. 아래 "계정 세션"                         |
+| `toast`               | `{ message, kind? }`                | 500자에서 자름                                                                                                                                                                              |
+| `resize`              | `{ height }`                        | 0~200000px, rAF 디바운스                                                                                                                                                                    |
+| `track`               | `{ name, params? }`                 | 이름 100자, params 직렬화 4KB                                                                                                                                                               |
+| `storage`             | `{ op, key, value? }`               | 페이지·위젯(placement) 단위(키 50개, 값 4KB). 기본은 메모리, 호스트가 `storageBackend`를 주입하면 영속. 아래 "storage"                                                                      |
+| `log`                 | `{ level, message }`                | real phase에서는 버림                                                                                                                                                                       |
+| `report`              | `{ kind, message, frames, count }`  | 템플릿 에러 보고. 아래 "에러 보고"                                                                                                                                                          |
+| `session`             | `{ op, body }`                      | 계정 세션 작업. 아래 "계정 세션"                                                                                                                                                            |
+| `otp`                 | `{ op, body }`                      | SMS OTP 중계. 아래 "계정 세션"                                                                                                                                                              |
 
 이벤트(호스트 → 프레임, `host.send`): `slot.context`·`locale`(`{ locale, translations? }`)·`member`·`theme`·`visibility`·`page`(`{ path, search }`).
 
@@ -354,6 +355,14 @@ connect-src https: wss:; frame-src {frameOrigins… | 'none'}; form-action 'none
 - 임베드는 `frameOrigins`에 **정확한 https origin**만 넘깁니다(검증 규칙은 `mediaOrigins`와 같고 최대 10개). 기본은
   `frame-src 'none'`입니다. 임베드 프레임은 격리 프레임의 sandbox(`allow-scripts`, `allow-same-origin` 없음)를 물려받아
   출처·저장소가 필요한 플레이어는 동작하지 않습니다 — Spotify 임베드는 동작하고 YouTube 플레이어는 빈 화면입니다(2026-11 실측).
+- 템플릿 웹폰트는 `fontStylesheets`로 넘깁니다. 플랫폼이 카탈로그 폰트를 assetOrigin에 미러링한 `fonts.css`만 받습니다 —
+  origin이 assetOrigin과 같고, userinfo·쿼리·프래그먼트가 없고, 경로가 `…/_webfonts/v1/<slug>/<rev>/fonts.css` 모양이어야
+  합니다(퍼센트 인코딩 불가, 최대 4개, 하나라도 틀리면 `TypeError`, 같은 주소는 한 번만). 주어진 순서대로 CSP meta 바로 뒤에
+  `<link rel="stylesheet">`(crossorigin 속성 없음)로 실립니다. style-src·font-src가 이미 assetOrigin을 열어 두므로 CSP는
+  바뀌지 않으며, 방문자는 외부 폰트 서버에 요청하지 않습니다. 주지 않으면 문서가 이전과 바이트 단위로 같습니다.
+  - 프레임은 opaque origin(`Origin: null`)이고 `@font-face` 파일 요청은 항상 CORS 모드입니다. assetOrigin이 woff2 응답에
+    `Access-Control-Allow-Origin: *`를 주지 않으면 스타일시트는 실려도 폰트는 조용히 대체 글꼴로 떨어집니다.
+  - 링크는 부트스트랩 스크립트 앞이라 스타일시트 응답만큼 부트스트랩이 늦어집니다(최대 4개, 같은 CDN의 작은 CSS).
 - **CSP는 심층 방어이지 경계가 아닙니다.** 프레임은 자기 자신을 다른 URL로 이동(`location = …`)시킬 수 있고, 이 내비게이션은
   CSP로 막히지 않으므로 URL에 실은 데이터는 여전히 밖으로 나갈 수 있습니다. 실제 경계는 **자격증명(토큰·쿠키)이 프레임에
   절대 들어가지 않습니다**는 것입니다 — 인증은 호스트의 `fetchImpl`이 붙이고, 토큰을 응답으로 돌려주는 인증 경로는
@@ -374,10 +383,10 @@ connect-src https: wss:; frame-src {frameOrigins… | 'none'}; form-action 'none
 
 | 목적지                                                                        | 갈래                                                                                                  |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| hostOrigin + 경로가 init `gatewayPrefixes` 안(web-base는 `['/gw/', '/svc/']`) | 브리지 fetch(기존 프로토콜, 호스트가 다시 판정하고 토큰을 붙입니다)                                     |
+| hostOrigin + 경로가 init `gatewayPrefixes` 안(web-base는 `['/gw/', '/svc/']`) | 브리지 fetch(기존 프로토콜, 호스트가 다시 판정하고 토큰을 붙입니다)                                   |
 | origin이 init `partnerOrigins`와 정확히 일치                                  | 브리지 fetch(`partnerFetchImpl`)                                                                      |
 | 그 밖의 https                                                                 | 프레임의 원래 `fetch`(부트스트랩 때 잡은 참조), `credentials: 'omit'`·`referrerPolicy: 'no-referrer'` |
-| hostOrigin의 게이트웨이 밖 경로, https가 아닌 스킴(http·data·blob 등)         | `TypeError`(혼동을 막으려고 직접 보내지 않습니다)                                                       |
+| hostOrigin의 게이트웨이 밖 경로, https가 아닌 스킴(http·data·blob 등)         | `TypeError`(혼동을 막으려고 직접 보내지 않습니다)                                                     |
 
 - init에 `gatewayPrefixes`(호스트 `policy.gatewayPrefixes`)가 실립니다. 판정의 정본은 여전히 호스트 정책이고, 프레임 라우터는
   보낼 길만 고릅니다. 필드가 없는 옛 호스트면 hostOrigin 요청은 경로와 무관하게 브리지로 보냅니다.

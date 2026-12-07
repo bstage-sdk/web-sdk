@@ -180,6 +180,18 @@ describe('스킬별 핵심 문구', () => {
     expect(body).toContain('portal.placements[].findings')
   })
 
+  it.each([
+    ['bstage-template', 'sdk', 'src/pages/<경로>/fonts.json'],
+    ['bstage-liquid', 'liquid', 'public/{user|admin}/{name}/fonts.json'],
+  ] as const)('%s 스킬은 웹폰트를 fonts.json으로만 안내한다', (name, kind, path) => {
+    const body = bodyOf(name, kind)
+    expect(body).toContain(path)
+    expect(body).toContain('@import')
+    expect(body).toContain('/api/v1/webfonts')
+    expect(body).toContain('최대 4개')
+    expect(body).toContain('콘솔 빌드(게시)에서 거절된다')
+  })
+
   it('liquid 스킬은 구조 규약을 다룬다', () => {
     const body = bodyOf('bstage-liquid', 'liquid')
     expect(body).toContain('public/user')

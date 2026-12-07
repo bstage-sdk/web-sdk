@@ -585,6 +585,14 @@ await templateStorage.remove('cart')
 - **임베드(`<iframe>`)**: 플랫폼이 허용한 origin만 열립니다. b.stage 웹은 Spotify 임베드(`https://open.spotify.com/embed/...`)를 허용합니다.
 - **YouTube 플레이어는 격리 페이지에서 동작하지 않습니다.** 임베드 프레임은 격리 프레임의 sandbox를 물려받는데, YouTube 플레이어는 그 안에서 빈 화면이 됩니다. 썸네일을 보여 주고 누르면 `openExternal`(새 탭)이나 `navigateExternal`(같은 탭)로 YouTube로 보내세요.
 
+#### 격리 페이지의 높이 — `vh`는 프레임 높이입니다
+
+격리 페이지는 iframe 안에서 돌고, 플랫폼은 그 iframe의 높이를 템플릿이 그린 콘텐츠 높이(`body` 높이)에 맞춥니다. 그래서 프레임 안의 `vh`·`%` 높이는 브라우저 화면이 아니라 **iframe 자기 높이**를 기준으로 계산됩니다.
+
+- 높이를 `vh`·`%`로만 잡고 안쪽을 전부 `position: absolute`·`fixed`로 채운 화면(전체 화면 커버·히어로·스플래시)은 콘텐츠가 스스로 높이를 만들지 않습니다. 이런 화면은 화면 회전·창 크기 변경을 따라가지 못하고, 플랫폼 버전에 따라 첫 로드 때 높이가 0으로 접힐 수 있습니다.
+- 화면을 꽉 채우는 레이아웃이 필요하면 `min-height: 100vh` 같은 최소 높이만 두고, 그 안의 콘텐츠는 일반 흐름(블록·flex·grid)으로 쌓아 콘텐츠 자체가 높이를 갖게 하세요.
+- 로컬 개발 서버는 iframe 없이 돌기 때문에 이 차이가 보이지 않습니다. 격리로 게시한 뒤 실제 스테이지에서, 새 창(쿠키 없음)으로 처음 열 때와 새로고침했을 때를 함께 확인하세요.
+
 ### 7.5 useBstageContext
 
 PlatformBridge와 BstageClient에 직접 접근하려면 `useBstageContext`를 사용합니다.
