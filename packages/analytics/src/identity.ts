@@ -46,11 +46,15 @@ export class Identity {
     if (granted) return
     this.store.remove(BID_NAME)
     this.store.remove(SID_NAME)
-    this.user = {}
+    this.reset()
   }
 
   identify(userId: string, props?: User['props']): void {
     this.user = props ? { id: userId, props } : { id: userId }
+  }
+
+  reset(): void {
+    this.user = {}
   }
 
   touch(): IdSnapshot {

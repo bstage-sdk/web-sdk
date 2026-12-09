@@ -120,6 +120,12 @@ export class Tracker {
     this.identity.identify(userId, safeProps(props))
   }
 
+  /** ⛔ flush가 먼저다 — 배치는 flush 시점의 스냅샷으로 나가서, 순서를 바꾸면 로그아웃 전 이벤트가 user 없이 나간다 */
+  reset(): void {
+    this.batch.flush()
+    this.identity.reset()
+  }
+
   setConsent(analytics: boolean): void {
     this.batch.flush()
     this.identity.setConsent(analytics)
