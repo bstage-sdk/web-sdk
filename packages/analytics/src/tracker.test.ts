@@ -329,10 +329,6 @@ describe('Tracker — 전송 1회 보장', () => {
     expect(warned.filter((w) => w.includes('E_EVENT_TOO_LARGE'))).toHaveLength(0)
   })
 
-  /**
-   * ⛔ 배치는 flush 시점의 마지막 스냅샷 하나로 나간다. reset이 버퍼를 먼저 비우지 않으면
-   * 로그아웃 전에 쌓인 이벤트가 로그아웃 뒤 식별자로 나간다.
-   */
   it('reset 전 이벤트는 이전 user로, 이후 이벤트는 user 없이 나간다', async () => {
     tracker.setConsent(true)
     tracker.identify('u1')
@@ -412,7 +408,6 @@ describe('Tracker — amplitude 설정을 받기만 한다', () => {
   let tracker: Tracker
   let warn: ReturnType<typeof vi.spyOn>
 
-  /** 다섯 메서드가 전부 spy인 client */
   function client() {
     return {
       track: vi.fn(),
@@ -423,12 +418,10 @@ describe('Tracker — amplitude 설정을 받기만 한다', () => {
     }
   }
 
-  /** private 보관값 — 공개 접근자가 없어 테스트에서만 들여다본다 */
   function held(): unknown {
     return (tracker as unknown as { amplitude: unknown }).amplitude
   }
 
-  /** SDK의 공개 동작을 한 바퀴 돌린다 */
   async function exercise(): Promise<void> {
     tracker.setConsent(true)
     tracker.identify('u1', { plan: 'pro' })

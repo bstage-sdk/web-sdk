@@ -27,10 +27,8 @@ const HALTED = '; analytics did not start'
 const AMP_OFF = '; amplitude is disabled'
 const METHODS: (keyof AmplitudeClient)[] = ['track', 'flush', 'setUserId', 'setOptOut', 'reset']
 
-/** Amplitude로 보낼 이벤트 판정값. `init`에서 한 번 만든다 */
 export type Allow = 'none' | 'all' | Set<string>
 
-/** ⛔ 메서드 존재만 본다 — 받은 객체의 메서드를 부르지 않는다 */
 export function amplitudeIssue(value: unknown): string | null {
   const client = (value as { client?: unknown } | null)?.client
   if (

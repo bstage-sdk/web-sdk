@@ -83,7 +83,6 @@ export class Tracker {
   private revived = false
   private stopped = false
   private snapshot: IdSnapshot | null = null
-  // TODO(#3): 받아서 보관만 한다 — 호출은 Amplitude 쪽 작업에서 붙인다
   private amplitude: { client: AmplitudeClient; allow: Allow } | null = null
 
   get ready(): boolean {
