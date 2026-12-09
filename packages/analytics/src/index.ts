@@ -67,6 +67,10 @@ export function identify(userId: string, props?: User['props']): void {
   tracker.identify(userId, props)
 }
 
+export function reset(): void {
+  tracker.reset()
+}
+
 export function send(name: string, params?: EventParams): void {
   tracker.send(name, params)
 }

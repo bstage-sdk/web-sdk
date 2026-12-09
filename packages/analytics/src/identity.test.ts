@@ -129,6 +129,33 @@ describe('Identity', () => {
     expect(snap.consent).toEqual({ analytics: false })
   })
 
+  it('reset은 user만 비우고 bId·sId·동의는 그대로 둔다', () => {
+    const identity = new Identity(store, clock)
+    identity.setConsent(true)
+    identity.identify('u123', { plan: 'pro' })
+    const before = identity.touch()
+
+    identity.reset()
+    const after = identity.touch()
+
+    expect(after.user).toBeUndefined()
+    expect(after.bId).toBe(before.bId)
+    expect(after.sId).toBe(before.sId)
+    expect(after.consent).toEqual({ analytics: true })
+    expect(store.removes).toEqual([])
+  })
+
+  it('비동의 상태의 reset은 저장소를 건드리지 않고 다음 동의 때 user를 붙이지 않는다', () => {
+    const identity = new Identity(store, clock)
+    identity.identify('u123')
+
+    identity.reset()
+    identity.setConsent(true)
+
+    expect(identity.touch().user).toBeUndefined()
+    expect(store.removes).toEqual([])
+  })
+
   it('깨진 세션 레코드는 새 세션으로 대체한다', () => {
     store.data.set(SID_NAME, 'garbage')
     const identity = new Identity(store, clock)

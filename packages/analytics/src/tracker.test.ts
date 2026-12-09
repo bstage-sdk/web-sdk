@@ -329,6 +329,60 @@ describe('Tracker — 전송 1회 보장', () => {
     expect(warned.filter((w) => w.includes('E_EVENT_TOO_LARGE'))).toHaveLength(0)
   })
 
+  /**
+   * ⛔ 배치는 flush 시점의 마지막 스냅샷 하나로 나간다. reset이 버퍼를 먼저 비우지 않으면
+   * 로그아웃 전에 쌓인 이벤트가 로그아웃 뒤 식별자로 나간다.
+   */
+  it('reset 전 이벤트는 이전 user로, 이후 이벤트는 user 없이 나간다', async () => {
+    tracker.setConsent(true)
+    tracker.identify('u1')
+    tracker.init({ key: 'test-space', endpoint: '/collect' })
+    tracker.send('before_logout')
+
+    tracker.reset()
+    tracker.send('after_logout')
+
+    await tick()
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+
+    const before = sent.find((batch) => batch.evts.some((e) => e.name === 'before_logout'))
+    const after = sent.find((batch) => batch.evts.some((e) => e.name === 'after_logout'))
+    expect(before?.user).toEqual({ id: 'u1' })
+    expect(after?.user).toBeUndefined()
+    expect(after?.consent).toEqual({ analytics: true })
+    expect(tracker.queue().held).toBe(0)
+  })
+
+  it('reset 뒤 배치는 bId·sId를 그대로 싣는다', async () => {
+    const jar = new Map<string, string>()
+    Object.defineProperty(document, 'cookie', {
+      get: () => [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+      set: (raw: string) => {
+        const [pair] = raw.split(';')
+        const at = pair.indexOf('=')
+        jar.set(pair.slice(0, at), pair.slice(at + 1))
+      },
+    })
+    tracker.setConsent(true)
+    tracker.identify('u1')
+    tracker.init({ key: 'test-space', endpoint: '/collect' })
+    tracker.send('before_logout')
+
+    tracker.reset()
+    tracker.send('after_logout')
+
+    await tick()
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+
+    const before = sent.find((batch) => batch.evts.some((e) => e.name === 'before_logout'))
+    const after = sent.find((batch) => batch.evts.some((e) => e.name === 'after_logout'))
+    expect(after?.bId).toBeDefined()
+    expect(after?.bId).toBe(before?.bId)
+    expect(after?.sId).toBe(before?.sId)
+  })
+
   it('전송에 실패한 보관분은 버퍼가 빈 뒤에 재전송된다', async () => {
     deliver = false
     tracker.setConsent(true)
