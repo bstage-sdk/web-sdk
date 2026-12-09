@@ -15,13 +15,46 @@
  * | `E_PATH_NOT_ABSOLUTE` | 빈 값이 아닌 path가 `/`로 시작하지 않는다 |
  * | `E_PATH_ENCODED` | path에 인코딩된 구분자·퍼센트(`%2F`·`%5C`·`%25`)가 있다 |
  * | `E_PATH_DOT_SEGMENT` | path에 `.`·`..` 세그먼트(퍼센트 인코딩 포함)가 있다 |
+ * | `E_AMPLITUDE_CLIENT_INVALID` | `amplitude.client`에 다섯 메서드 중 함수가 아닌 것이 있다(수집은 시작한다) |
+ * | `E_AMPLITUDE_EVENTS_INVALID` | `amplitude.events`가 문자열 배열이 아니다(수집은 시작한다) |
  *
  * @module
  */
-import type { InitConfig } from './types.js'
+import type { AmplitudeClient, InitConfig } from './types.js'
 
 export const LOG_PATH = '/api/v2/logs/analytics'
 const HALTED = '; analytics did not start'
+const AMP_OFF = '; amplitude is disabled'
+const METHODS: (keyof AmplitudeClient)[] = ['track', 'flush', 'setUserId', 'setOptOut', 'reset']
+
+/** Amplitude로 보낼 이벤트 판정값. `init`에서 한 번 만든다 */
+export type Allow = 'none' | 'all' | Set<string>
+
+/** ⛔ 메서드 존재만 본다 — 받은 객체의 메서드를 부르지 않는다 */
+export function amplitudeIssue(value: unknown): string | null {
+  const client = (value as { client?: unknown } | null)?.client
+  if (
+    typeof client !== 'object' ||
+    client === null ||
+    METHODS.some((m) => typeof (client as Record<string, unknown>)[m] !== 'function')
+  ) {
+    return `E_AMPLITUDE_CLIENT_INVALID: amplitude.client must have ${METHODS.join(', ')}${AMP_OFF}`
+  }
+  const events = (value as { events?: unknown }).events
+  if (
+    events !== undefined &&
+    !(Array.isArray(events) && events.every((e) => typeof e === 'string'))
+  ) {
+    return `E_AMPLITUDE_EVENTS_INVALID: amplitude.events must be an array of strings${AMP_OFF}`
+  }
+  return null
+}
+
+export function allowOf(events?: string[]): Allow {
+  if (!events) return 'none'
+  if (events.includes('*')) return 'all'
+  return new Set(events)
+}
 
 export function checkConfig(config: Partial<InitConfig>, base = pageBase()): string | null {
   if (!config.key) return `E_KEY_MISSING: init({ key }) is missing${HALTED}`

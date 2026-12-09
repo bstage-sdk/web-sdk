@@ -55,6 +55,9 @@ export type {
   ImpressionOpt,
   ScrollDepthParams,
   InitConfig,
+  AmplitudeClient,
+  AmplitudeConfig,
+  AmplitudeOptions,
 } from './types.js'
 
 const tracker = new Tracker()

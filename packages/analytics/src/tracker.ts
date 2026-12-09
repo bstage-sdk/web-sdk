@@ -14,7 +14,7 @@
  */
 import { BATCH_MAX, Batch } from './batch.js'
 import { findTarget, readClick, readEvent } from './click.js'
-import { checkConfig, logUrl } from './config.js'
+import { type Allow, allowOf, amplitudeIssue, checkConfig, logUrl } from './config.js'
 import { Engagement } from './engagement.js'
 import { readEnv } from './env.js'
 import { Identity, type IdSnapshot } from './identity.js'
@@ -27,6 +27,7 @@ import { hookRoute, onRoute } from './route.js'
 import { ScrollDepth, readRatio } from './scroll.js'
 import { overBodyMax, post } from './transport.js'
 import type {
+  AmplitudeClient,
   ClickParams,
   Env,
   Event,
@@ -82,6 +83,8 @@ export class Tracker {
   private revived = false
   private stopped = false
   private snapshot: IdSnapshot | null = null
+  // TODO(#3): 받아서 보관만 한다 — 호출은 Amplitude 쪽 작업에서 붙인다
+  private amplitude: { client: AmplitudeClient; allow: Allow } | null = null
 
   get ready(): boolean {
     return this.config !== null
@@ -105,6 +108,15 @@ export class Tracker {
     }
 
     this.config = merged as InitConfig
+    if (merged.amplitude) {
+      const amp = amplitudeIssue(merged.amplitude)
+      // `warn()`의 1회 제한을 타지 않는다 — 앞선 경고에 묻히면 연동이 꺼진 줄 모른다
+      if (amp) console.warn(`[bstage-analytics] ${amp}`)
+      else {
+        const { client, events } = merged.amplitude
+        this.amplitude = { client, allow: allowOf(events) }
+      }
+    }
     this.env = readEnv()
     this.stopped = false
     this.watch()
@@ -174,6 +186,7 @@ export class Tracker {
     this.impressions = null
 
     this.config = null
+    this.amplitude = null
     this.env = null
     this.page = null
     this.revived = true

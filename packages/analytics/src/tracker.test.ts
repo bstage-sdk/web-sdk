@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLUSH_WAIT } from './batch.js'
 import { Tracker } from './tracker.js'
-import type { LogBatch } from './types.js'
+import type { InitConfig, LogBatch } from './types.js'
 
 /**
  * 지키려는 것은 **이벤트 1건이 전송도 1건**이라는 것이다.
@@ -405,6 +405,129 @@ describe('Tracker — 전송 1회 보장', () => {
     expect(events()).toHaveLength(1)
     expect(events()[0]?.name).toBe('page_view')
     expect(tracker.queue().held).toBe(0)
+  })
+})
+
+describe('Tracker — amplitude 설정을 받기만 한다', () => {
+  let tracker: Tracker
+  let warn: ReturnType<typeof vi.spyOn>
+
+  /** 다섯 메서드가 전부 spy인 client */
+  function client() {
+    return {
+      track: vi.fn(),
+      flush: vi.fn(),
+      setUserId: vi.fn(),
+      setOptOut: vi.fn(),
+      reset: vi.fn(),
+    }
+  }
+
+  /** private 보관값 — 공개 접근자가 없어 테스트에서만 들여다본다 */
+  function held(): unknown {
+    return (tracker as unknown as { amplitude: unknown }).amplitude
+  }
+
+  /** SDK의 공개 동작을 한 바퀴 돌린다 */
+  async function exercise(): Promise<void> {
+    tracker.setConsent(true)
+    tracker.identify('u1', { plan: 'pro' })
+    tracker.send('custom_event', { a: 1 })
+    await tick()
+    tracker.flush()
+    dispatchEvent(new Event('pagehide'))
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+    tracker.reset()
+    tracker.setConsent(false)
+    tracker.destroy()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setupGlobals()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    tracker = new Tracker()
+  })
+
+  afterEach(() => {
+    tracker.destroy()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn.mockRestore()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('잘못된 client면 경고 1건을 남기고 수집은 시작한다', async () => {
+    const c = { ...client(), setOptOut: undefined }
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: c as unknown as InitConfig['amplitude'],
+    })
+
+    expect(tracker.ready).toBe(true)
+    expect(held()).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(
+      /^\[bstage-analytics\] E_AMPLITUDE_CLIENT_INVALID/,
+    )
+
+    await exercise()
+    expect(events().map((e) => e.name)).toContain('custom_event')
+    for (const fn of [c.track, c.flush, c.setUserId, c.reset]) expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('잘못된 events면 경고 1건을 남기고 수집은 시작한다', () => {
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: client(), events: 'click' as unknown as string[] },
+    })
+
+    expect(tracker.ready).toBe(true)
+    expect(held()).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('E_AMPLITUDE_EVENTS_INVALID')
+  })
+
+  it('1회 제한 경고가 먼저 났어도 amplitude 경고는 남는다', () => {
+    tracker.init({ endpoint: '/collect' })
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockClear()
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: null as unknown as ReturnType<typeof client> },
+    })
+
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('올바른 client면 경고 없이 보관하고, 어떤 동작에서도 메서드를 부르지 않는다', async () => {
+    const c = client()
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: c, events: ['click', 'custom_event'] },
+    })
+
+    expect(warn).not.toHaveBeenCalled()
+    expect(held()).toEqual({ client: c, allow: new Set(['click', 'custom_event']) })
+
+    await exercise()
+    expect(events().map((e) => e.name)).toContain('custom_event')
+    for (const fn of Object.values(c)) expect(fn).not.toHaveBeenCalled()
+    expect(held()).toBeNull()
+  })
+
+  it('amplitude: undefined는 미설정과 같다', () => {
+    tracker.init({ key: 'test-space', endpoint: '/collect', amplitude: undefined })
+
+    expect(tracker.ready).toBe(true)
+    expect(held()).toBeNull()
+    expect(warn).not.toHaveBeenCalled()
   })
 })
 

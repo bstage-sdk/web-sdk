@@ -190,4 +190,31 @@ export interface InitConfig {
   path?: string
   /** impression 발화 임계값 덮어쓰기. 지정한 키만 기본값을 대체한다 */
   impression?: Partial<ImpressionOpt>
+  /** 호스트가 만든 Amplitude 객체와 보낼 이벤트 이름. 형태가 틀리면 연동만 끄고 수집은 시작한다 */
+  amplitude?: AmplitudeConfig
+}
+
+/** `track`의 세 번째 인자 중 SDK가 채우는 필드 */
+export interface AmplitudeOptions {
+  user_id?: string
+  time?: number
+}
+
+/** SDK가 쓰는 Amplitude 객체 메서드. Amplitude 패키지 타입에 의존하지 않는 구조 타입이다 */
+export interface AmplitudeClient {
+  track(
+    eventType: string,
+    eventProperties?: Record<string, unknown>,
+    eventOptions?: AmplitudeOptions,
+  ): unknown
+  flush(): unknown
+  setUserId(userId: string | undefined): unknown
+  setOptOut(optOut: boolean): unknown
+  reset(): unknown
+}
+
+export interface AmplitudeConfig {
+  client: AmplitudeClient
+  /** 보낼 이벤트 이름. `'*'`는 전부, 생략하면 아무것도 보내지 않는다 */
+  events?: string[]
 }

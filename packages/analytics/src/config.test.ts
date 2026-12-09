@@ -1,5 +1,76 @@
-import { describe, expect, it } from 'vitest'
-import { checkConfig, logUrl } from './config.js'
+import { describe, expect, it, vi } from 'vitest'
+import { allowOf, amplitudeIssue, checkConfig, logUrl } from './config.js'
+
+const client = () => ({
+  track: () => undefined,
+  flush: () => undefined,
+  setUserId: () => undefined,
+  setOptOut: () => undefined,
+  reset: () => undefined,
+})
+
+describe('amplitudeIssue', () => {
+  it('다섯 메서드를 가진 객체면 null이다', () => {
+    expect(amplitudeIssue({ client: client() })).toBeNull()
+    expect(amplitudeIssue({ client: client(), events: ['click', '*'] })).toBeNull()
+  })
+
+  it.each(['track', 'flush', 'setUserId', 'setOptOut', 'reset'])(
+    '%s가 함수가 아니면 E_AMPLITUDE_CLIENT_INVALID다',
+    (m) => {
+      const c: Record<string, unknown> = client()
+      delete c[m]
+      expect(amplitudeIssue({ client: c })).toContain('E_AMPLITUDE_CLIENT_INVALID')
+      c[m] = 'x'
+      expect(amplitudeIssue({ client: c })).toContain('E_AMPLITUDE_CLIENT_INVALID')
+    },
+  )
+
+  it.each([null, undefined, 1, 'amp', true])('client가 %s면 E_AMPLITUDE_CLIENT_INVALID다', (c) => {
+    expect(amplitudeIssue({ client: c })).toContain('E_AMPLITUDE_CLIENT_INVALID')
+  })
+
+  it.each([null, 1, 'x'])('amplitude 자체가 %s면 E_AMPLITUDE_CLIENT_INVALID다', (v) => {
+    expect(amplitudeIssue(v)).toContain('E_AMPLITUDE_CLIENT_INVALID')
+  })
+
+  it.each<unknown>(['click', { 0: 'click' }, ['click', 1], [null], [['click']]])(
+    'events가 문자열 배열이 아니면(%j) E_AMPLITUDE_EVENTS_INVALID다',
+    (events) => {
+      expect(amplitudeIssue({ client: client(), events })).toContain('E_AMPLITUDE_EVENTS_INVALID')
+    },
+  )
+
+  it('events: undefined는 생략과 같다', () => {
+    expect(amplitudeIssue({ client: client(), events: undefined })).toBeNull()
+  })
+
+  it('받은 객체의 메서드를 부르지 않는다', () => {
+    const c = client()
+    const spies = Object.keys(c).map((m) => vi.spyOn(c, m as keyof typeof c))
+    amplitudeIssue({ client: c, events: ['click'] })
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('allowOf', () => {
+  it('생략하면 none이다', () => {
+    expect(allowOf()).toBe('none')
+  })
+
+  it('이름 목록이면 Set이다', () => {
+    expect(allowOf(['click'])).toEqual(new Set(['click']))
+  })
+
+  it("'*'가 하나라도 있으면 all이다", () => {
+    expect(allowOf(['*'])).toBe('all')
+    expect(allowOf(['click', '*'])).toBe('all')
+  })
+
+  it('빈 배열이면 빈 Set이다', () => {
+    expect(allowOf([])).toEqual(new Set())
+  })
+})
 
 describe('checkConfig', () => {
   it('key가 없으면 코드를 돌려준다', () => {
