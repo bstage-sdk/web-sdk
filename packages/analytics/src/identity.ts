@@ -1,3 +1,4 @@
+import type { BridgeState } from './bridge.js'
 import type { Consent, User } from './types.js'
 import { cookieStore, type Store } from './store.js'
 import { uuid } from './uuid.js'
@@ -26,6 +27,7 @@ export class Identity {
   private tabSIdValue: string | undefined
   private granted = false
   private user: User = {}
+  private bridge: BridgeState | null = null
 
   constructor(
     private readonly store: Store = cookieStore,
@@ -37,7 +39,19 @@ export class Identity {
   }
 
   get consent(): Consent {
-    return { analytics: this.granted }
+    return { analytics: this.bridge ? this.bridge.consent : this.granted }
+  }
+
+  get bridged(): boolean {
+    return this.bridge !== null
+  }
+
+  /**
+   * 앱이 넘긴 값으로 갈아 끼운다. ⛔ 이후 `touch()`·`peek()`은 저장소를 읽거나 쓰지 않고 세션을
+   * 굴리지 않는다 — 저장소에 쓰면 웹뷰 밖 브라우저의 `bId`와 섞인다.
+   */
+  adopt(state: BridgeState): void {
+    this.bridge = state
   }
 
   setConsent(analytics: boolean): void {
@@ -58,6 +72,7 @@ export class Identity {
   }
 
   touch(): IdSnapshot {
+    if (this.bridge) return this.adopted(this.bridge)
     const base = { tabSId: this.tabSId, consent: this.consent }
     if (!this.granted) return base
 
@@ -72,6 +87,7 @@ export class Identity {
   }
 
   peek(): IdSnapshot {
+    if (this.bridge) return this.adopted(this.bridge)
     const base = { tabSId: this.tabSId, consent: this.consent }
     if (!this.granted) return base
     const session = this.parse(this.store.get(SID_NAME))
@@ -81,6 +97,18 @@ export class Identity {
       sId: session?.id,
       startedAt: session?.startedAt,
       user: this.user.id ? this.user : undefined,
+    }
+  }
+
+  private adopted(bridge: BridgeState): IdSnapshot {
+    const base = { tabSId: this.tabSId, consent: this.consent }
+    if (!bridge.consent) return base
+    return {
+      ...base,
+      bId: bridge.bId,
+      sId: bridge.sId,
+      startedAt: bridge.startedAt,
+      user: bridge.userId ? { id: bridge.userId } : undefined,
     }
   }
 

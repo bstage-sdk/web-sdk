@@ -211,6 +211,10 @@ export interface AmplitudeClient {
   setUserId(userId: string | undefined): unknown
   setOptOut(optOut: boolean): unknown
   reset(): unknown
+  /** 웹뷰 브릿지 값을 넘길 때만 부른다. 없으면 건너뛴다 */
+  setDeviceId?(deviceId: string): unknown
+  /** 웹뷰 브릿지 값을 넘길 때만 부른다. 없으면 건너뛴다 */
+  setSessionId?(sessionId: number): unknown
 }
 
 export interface AmplitudeConfig {

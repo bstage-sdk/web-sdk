@@ -14,6 +14,7 @@
  */
 import { type Link, call, relay } from './amplitude.js'
 import { BATCH_MAX, Batch } from './batch.js'
+import { BRIDGE_EVENT, BRIDGE_KEY, type BridgeState, readBridge } from './bridge.js'
 import { findTarget, readClick, readEvent } from './click.js'
 import { allowOf, amplitudeIssue, checkConfig, logUrl } from './config.js'
 import { Engagement } from './engagement.js'
@@ -85,6 +86,8 @@ export class Tracker {
   private stopped = false
   private snapshot: IdSnapshot | null = null
   private amplitude: Link | null = null
+  /** 1회만 내는 경고 코드 */
+  private readonly notices = new Set<string>()
 
   get ready(): boolean {
     return this.config !== null
@@ -108,6 +111,8 @@ export class Tracker {
     }
 
     this.config = merged as InitConfig
+    const raw = (globalThis as unknown as Record<string, unknown>)[BRIDGE_KEY]
+    const bridge = raw === undefined ? null : this.checkBridge(raw)
     if (merged.amplitude) {
       const amp = amplitudeIssue(merged.amplitude)
       // `warn()`의 1회 제한을 타지 않는다 — 앞선 경고에 묻히면 연동이 꺼진 줄 모른다
@@ -116,13 +121,16 @@ export class Tracker {
         const { client, events } = merged.amplitude
         this.amplitude = { client, allow: allowOf(events) }
         // TODO(v2 #11): init 전 identify를 첫 page_view보다 먼저 넘긴다. init 전 setConsent는 넘기지 않는다
+        // TODO(v2 #12): 브릿지가 있으면 applyBridge()가 setUserId를 1회 넘긴다
         const userId = this.identity.peek().user?.id
-        if (userId) this.tell((amp) => amp.setUserId(userId))
+        if (userId && !bridge) this.tell((amp) => amp.setUserId(userId))
       }
     }
     this.env = readEnv()
     this.stopped = false
     this.watch()
+    // TODO(v2 #12): 첫 page_view보다 먼저다 — 그래야 첫 화면부터 앱의 bId·동의로 나간다
+    if (bridge) this.applyBridge(bridge)
     this.impressions = new Impressions(resolveOpt(merged.impression), (params) =>
       this.auto({ name: 'impression', params }),
     )
@@ -132,6 +140,7 @@ export class Tracker {
   }
 
   identify(userId: string, props?: User['props']): void {
+    if (this.locked()) return
     this.identity.identify(userId, safeProps(props))
     // TODO(v2 #11): props는 넘기지 않는다
     this.tell((amp) => amp.setUserId(userId))
@@ -139,6 +148,7 @@ export class Tracker {
 
   /** ⛔ flush가 먼저다 — 배치는 flush 시점의 스냅샷으로 나가서, 순서를 바꾸면 로그아웃 전 이벤트가 user 없이 나간다 */
   reset(): void {
+    if (this.locked()) return
     this.batch.flush()
     this.identity.reset()
     // TODO(v2 #11): ⛔ user를 비운 뒤다 — 앞서면 Amplitude의 새 기기에 이전 user_id가 붙는다
@@ -146,11 +156,16 @@ export class Tracker {
   }
 
   setConsent(analytics: boolean): void {
+    if (this.locked()) return
     this.batch.flush()
     this.identity.setConsent(analytics)
     this.tell((amp) => amp.setOptOut(analytics !== true))
+    this.keep(analytics === true)
+  }
 
-    if (analytics === true) {
+  /** 보관을 동의 상태에 맞춘다 */
+  private keep(agreed: boolean): void {
+    if (agreed) {
       void this.persist.enable().then(() => this.retry())
       return
     }
@@ -160,6 +175,49 @@ export class Tracker {
       this.retryTimer = null
     }
     void this.persist.disable()
+  }
+
+  /**
+   * 앱이 넘긴 식별자·동의·로그인을 적용한다.
+   *
+   * ⛔ flush가 먼저다 — 배치는 flush 시점의 스냅샷으로 나가서, 순서를 바꾸면 이전 이벤트가
+   * 새 동의·식별자로 나간다.
+   */
+  private applyBridge(state: BridgeState): void {
+    const was = this.identity.consent.analytics
+    this.batch.flush()
+    this.identity.adopt(state)
+    if (state.consent !== was) this.keep(state.consent)
+
+    this.tell((amp) => amp.setOptOut(!state.consent))
+    this.tell((amp) => amp.setUserId(state.userId))
+    const { ampDeviceId, ampSessionId } = state
+    if (ampDeviceId !== undefined) this.tell((amp) => amp.setDeviceId?.(ampDeviceId))
+    if (ampSessionId !== undefined) this.tell((amp) => amp.setSessionId?.(ampSessionId))
+  }
+
+  private checkBridge(value: unknown): BridgeState | null {
+    const state = readBridge(value)
+    if (!state) {
+      this.notice('E_BRIDGE_INVALID', 'app bridge value is malformed; ignored')
+    }
+    return state
+  }
+
+  /** 브릿지가 있는 동안 동의·로그인의 출처는 앱이다. 웹의 호출은 무시한다 */
+  private locked(): boolean {
+    if (!this.identity.bridged) return false
+    this.notice(
+      'E_BRIDGE_OWNS_STATE',
+      'the app bridge owns consent and login; setConsent, identify and reset are ignored',
+    )
+    return true
+  }
+
+  private notice(code: string, message: string): void {
+    if (this.notices.has(code)) return
+    this.notices.add(code)
+    console.warn(`[bstage-analytics] ${code}: ${message}`)
   }
 
   ids(): IdSnapshot {
@@ -478,6 +536,14 @@ export class Tracker {
     )
     addEventListener('pagehide', () => this.leave(), { signal })
     addEventListener('online', () => void this.retry(), { signal })
+    addEventListener(
+      BRIDGE_EVENT,
+      (event) => {
+        const state = this.checkBridge((event as CustomEvent).detail)
+        if (state) this.applyBridge(state)
+      },
+      { signal },
+    )
 
     document.addEventListener('click', (event) => this.click(event), { capture: true, signal })
 

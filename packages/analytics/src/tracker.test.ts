@@ -774,3 +774,153 @@ describe('Tracker — 전환 page_view는 렌더 뒤에 만든다', () => {
     ])
   })
 })
+
+describe('Tracker — 웹뷰 브릿지', () => {
+  let tracker: Tracker
+  let warn: ReturnType<typeof vi.spyOn>
+  const config = { key: 'test-space', endpoint: '/collect' }
+
+  function bridge(value: unknown): void {
+    ;(globalThis as unknown as Record<string, unknown>).__bstageBridge = value
+  }
+
+  function update(value: unknown): void {
+    bridge(value)
+    dispatchEvent(new CustomEvent('bstage-bridge', { detail: value }))
+  }
+
+  function agreed(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { v: 1, consent: true, bId: 'app-b', sId: 'app-s', startedAt: Date.now(), ...extra }
+  }
+
+  function warned(code: string): unknown[][] {
+    return warn.mock.calls.filter((call: unknown[]) => String(call[0]).includes(code))
+  }
+
+  async function drain(): Promise<void> {
+    await tick()
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setupGlobals()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    tracker = new Tracker()
+  })
+
+  afterEach(() => {
+    tracker.destroy()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    delete (globalThis as unknown as Record<string, unknown>).__bstageBridge
+    warn.mockRestore()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('동의 브릿지의 bId·sId·userId를 저장소에 쓰지 않고 쓰며, 세션을 굴리지 않는다', async () => {
+    bridge(agreed({ userId: 'u1' }))
+    tracker.init(config)
+    await vi.advanceTimersByTimeAsync(31 * 60 * 1000)
+    tracker.send('custom_event')
+    await drain()
+
+    expect(events().map((e) => e.name)).toEqual(['page_view', 'custom_event'])
+    for (const batch of sent) {
+      expect(batch).toMatchObject({ bId: 'app-b', sId: 'app-s', user: { id: 'u1' } })
+    }
+    expect(document.cookie).toBe('')
+  })
+
+  it('미동의 브릿지는 웹의 동의보다 앞선다', async () => {
+    tracker.setConsent(true)
+    bridge({ v: 1, consent: false })
+    tracker.init(config)
+    tracker.send('custom_event')
+    await drain()
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).not.toHaveProperty('bId')
+    expect(sent[0]).not.toHaveProperty('sId')
+    expect(sent[0]?.consent).toEqual({ analytics: false })
+    expect(sent[0]?.evts.map((e) => e.name)).toEqual(['page_view', 'custom_event'])
+  })
+
+  it('bstage-bridge 갱신을 이전 이벤트를 flush한 뒤 반영한다', async () => {
+    bridge(agreed({ userId: 'u1' }))
+    tracker.init(config)
+    tracker.send('custom_event')
+    update({ v: 1, consent: false })
+    await tick()
+    expect(sent.map((batch) => batch.consent.analytics)).toEqual([true])
+    expect(sent[0]?.evts.map((e) => e.name)).toEqual(['page_view', 'custom_event'])
+
+    tracker.send('rec_click', { section: 'rec', itemId: 'i1' })
+    update(agreed({ bId: 'b2', sId: 's2' }))
+    tracker.send('custom_event')
+    await drain()
+
+    expect(sent.map((batch) => batch.consent.analytics)).toEqual([true, false, true])
+    expect(sent[1]).not.toHaveProperty('bId')
+    expect(sent[2]).toMatchObject({ bId: 'b2', sId: 's2' })
+    expect(sent[2]).not.toHaveProperty('user')
+  })
+
+  it('브릿지가 있는 동안 공개 setConsent·identify·reset은 상태를 바꾸지 않고 경고는 1회다', () => {
+    bridge(agreed({ userId: 'u1' }))
+    tracker.init(config)
+    tracker.setConsent(false)
+    tracker.identify('u2')
+    tracker.reset()
+
+    expect(tracker.ids()).toMatchObject({
+      bId: 'app-b',
+      sId: 'app-s',
+      user: { id: 'u1' },
+      consent: { analytics: true },
+    })
+    expect(warned('E_BRIDGE_OWNS_STATE')).toHaveLength(1)
+  })
+
+  it('Amplitude 연동에 브릿지 값을 1회씩 넘기고, 선택 메서드가 없는 client도 연동을 유지한다', () => {
+    const base = () => ({
+      track: vi.fn(),
+      flush: vi.fn(),
+      setUserId: vi.fn(),
+      setOptOut: vi.fn(),
+      reset: vi.fn(),
+    })
+    const full = { ...base(), setDeviceId: vi.fn(), setSessionId: vi.fn() }
+    bridge(agreed({ userId: 'u1', ampDeviceId: 'd1', ampSessionId: 1700000000000 }))
+    tracker.init({ ...config, amplitude: { client: full, events: ['*'] } })
+
+    expect(full.setDeviceId.mock.calls).toEqual([['d1']])
+    expect(full.setSessionId.mock.calls).toEqual([[1700000000000]])
+    expect(full.setUserId.mock.calls).toEqual([['u1']])
+    expect(full.setOptOut.mock.calls).toEqual([[false]])
+
+    tracker.destroy()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    const bare = base()
+    tracker.init({ ...config, amplitude: { client: bare, events: ['*'] } })
+
+    expect(bare.setUserId.mock.calls).toEqual([['u1']])
+    expect(bare.track.mock.calls.map(([type]) => type)).toEqual(['page_view'])
+    expect(warned('E_AMPLITUDE')).toHaveLength(0)
+  })
+
+  it('형식이 틀린 브릿지는 경고 1회 뒤 웹 자체 값으로 동작한다', async () => {
+    tracker.setConsent(true)
+    bridge({ v: 2, consent: true, bId: 'app-b', sId: 'app-s', startedAt: 1 })
+    tracker.init(config)
+    update({ v: 1, consent: true })
+    await drain()
+
+    const own = sent[0]?.bId
+    expect(own).toBeDefined()
+    expect(own).not.toBe('app-b')
+    expect(warned('E_BRIDGE_INVALID')).toHaveLength(1)
+  })
+})
