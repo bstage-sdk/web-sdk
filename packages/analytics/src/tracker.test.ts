@@ -404,6 +404,71 @@ describe('Tracker — 전송 1회 보장', () => {
   })
 })
 
+// TODO(v2 #16): init 결과 반환 · 실패하면 수집도 Amplitude 호출도 없다
+describe('Tracker — init 결과', () => {
+  let warn: ReturnType<typeof vi.spyOn>
+  const trackers: Tracker[] = []
+
+  function make(): Tracker {
+    const tracker = new Tracker()
+    trackers.push(tracker)
+    return tracker
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setupGlobals()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    for (const tracker of trackers.splice(0)) tracker.destroy()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn.mockRestore()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('성공은 ok, 실패는 경고 코드와 경고 문구를 돌려주고 경고는 1회다', () => {
+    const failed = make()
+    const missing = failed.init({ endpoint: '/collect' })
+    const invalid = failed.init({ key: 'test-space', endpoint: 'ftp://collect.test' })
+
+    expect(missing).toMatchObject({ ok: false, code: 'E_KEY_MISSING' })
+    expect(missing.ok || missing.message.startsWith('E_KEY_MISSING: ')).toBe(true)
+    expect(invalid.ok || invalid.code.startsWith('E_ENDPOINT_')).toBe(true)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(`[bstage-analytics] ${missing.ok || missing.message}`)
+    expect(make().init({ key: 'test-space', endpoint: '/collect' })).toEqual({ ok: true })
+  })
+
+  it('실패한 init에 넘긴 Amplitude client는 부르지 않고 수집도 하지 않는다', async () => {
+    const c = {
+      track: vi.fn(),
+      flush: vi.fn(),
+      setUserId: vi.fn(),
+      setOptOut: vi.fn(),
+      reset: vi.fn(),
+    }
+    const tracker = make()
+
+    expect(tracker.init({ endpoint: '/collect', amplitude: { client: c, events: ['*'] } }).ok).toBe(
+      false,
+    )
+    tracker.identify('u1')
+    tracker.setConsent(true)
+    tracker.send('custom_event', { a: 1 })
+    tracker.reset()
+    dispatchEvent(new Event('pagehide'))
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+
+    expect(sent).toEqual([])
+    for (const fn of Object.values(c)) expect(fn).not.toHaveBeenCalled()
+  })
+})
+
 describe('Tracker — amplitude 설정 검사', () => {
   let tracker: Tracker
   let warn: ReturnType<typeof vi.spyOn>

@@ -1,5 +1,5 @@
 import { Tracker } from './tracker.js'
-import type { EventParams, User } from './types.js'
+import type { EventParams, InitResult, User } from './types.js'
 
 import { VERSION } from './version.js'
 
@@ -55,6 +55,7 @@ export type {
   ImpressionOpt,
   ScrollDepthParams,
   InitConfig,
+  InitResult,
   AmplitudeClient,
   AmplitudeConfig,
   AmplitudeOptions,
@@ -62,8 +63,8 @@ export type {
 
 const tracker = new Tracker()
 
-export function init(config: Parameters<Tracker['init']>[0] = {}): void {
-  tracker.init(config)
+export function init(config: Parameters<Tracker['init']>[0] = {}): InitResult {
+  return tracker.init(config)
 }
 
 export function identify(userId: string, props?: User['props']): void {

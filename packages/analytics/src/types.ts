@@ -194,6 +194,12 @@ export interface InitConfig {
   amplitude?: AmplitudeConfig
 }
 
+/**
+ * `init()`의 결과. 실패하면 수집을 시작하지 않고 넘긴 Amplitude 객체도 부르지 않는다.
+ * `code`는 경고 코드(`config.ts` 표), `message`는 경고 문구 전체다
+ */
+export type InitResult = { ok: true } | { ok: false; code: string; message: string }
+
 /** `track`의 세 번째 인자 중 SDK가 채우는 필드 */
 export interface AmplitudeOptions {
   user_id?: string

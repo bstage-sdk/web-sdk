@@ -36,6 +36,7 @@ import type {
   EventParams,
   ImpressionParams,
   InitConfig,
+  InitResult,
   LoadType,
   LogBatch,
   Page,
@@ -93,22 +94,21 @@ export class Tracker {
     return this.config !== null
   }
 
-  init(config: Partial<InitConfig> = {}): boolean {
-    if (this.ready) return true
-    if (typeof document === 'undefined') return false
+  init(config: Partial<InitConfig> = {}): InitResult {
+    if (this.ready) return { ok: true }
+    // TODO(v2 #16): 문서가 없는 환경은 지금처럼 경고 없이 돌아가고 결과로만 알린다
+    if (typeof document === 'undefined') {
+      return failure('E_NO_DOCUMENT: document is unavailable; analytics did not start')
+    }
 
     const c = globalThis.crypto
     if (!c?.randomUUID && !c?.getRandomValues) {
-      this.warn('E_CRYPTO_UNAVAILABLE: crypto is unavailable; analytics did not start')
-      return false
+      return this.fail('E_CRYPTO_UNAVAILABLE: crypto is unavailable; analytics did not start')
     }
 
     const merged = strip(config)
     const issue = checkConfig(merged)
-    if (issue) {
-      this.warn(issue)
-      return false
-    }
+    if (issue) return this.fail(issue)
 
     this.config = merged as InitConfig
     const raw = (globalThis as unknown as Record<string, unknown>)[BRIDGE_KEY]
@@ -136,7 +136,7 @@ export class Tracker {
     )
     this.impressions.start()
     this.pageView(this.revived ? 'navigate' : readLoad())
-    return true
+    return { ok: true }
   }
 
   identify(userId: string, props?: User['props']): void {
@@ -574,6 +574,11 @@ export class Tracker {
     )
   }
 
+  private fail(message: string): InitResult {
+    this.warn(message)
+    return failure(message)
+  }
+
   private warn(message: string): void {
     if (this.warned) return
     this.warned = true
@@ -625,6 +630,10 @@ function safeProps(props?: User['props']): User['props'] | undefined {
     return undefined
   }
   return JSON.parse(json) as User['props']
+}
+
+function failure(message: string): InitResult {
+  return { ok: false, code: message.slice(0, message.indexOf(':')), message }
 }
 
 function strip(config: Partial<InitConfig>): Partial<InitConfig> {
