@@ -404,7 +404,7 @@ describe('Tracker — 전송 1회 보장', () => {
   })
 })
 
-describe('Tracker — amplitude 설정을 받기만 한다', () => {
+describe('Tracker — amplitude 설정 검사', () => {
   let tracker: Tracker
   let warn: ReturnType<typeof vi.spyOn>
 
@@ -498,29 +498,186 @@ describe('Tracker — amplitude 설정을 받기만 한다', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
-  it('올바른 client면 경고 없이 보관하고, 어떤 동작에서도 메서드를 부르지 않는다', async () => {
-    const c = client()
-    tracker.init({
-      key: 'test-space',
-      endpoint: '/collect',
-      amplitude: { client: c, events: ['click', 'custom_event'] },
-    })
-
-    expect(warn).not.toHaveBeenCalled()
-    expect(held()).toEqual({ client: c, allow: new Set(['click', 'custom_event']) })
-
-    await exercise()
-    expect(events().map((e) => e.name)).toContain('custom_event')
-    for (const fn of Object.values(c)) expect(fn).not.toHaveBeenCalled()
-    expect(held()).toBeNull()
-  })
-
   it('amplitude: undefined는 미설정과 같다', () => {
     tracker.init({ key: 'test-space', endpoint: '/collect', amplitude: undefined })
 
     expect(tracker.ready).toBe(true)
     expect(held()).toBeNull()
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+// TODO(v2 #11): 주입한 client에 넘기는 메서드·인자·순서·횟수만 본다
+describe('Tracker — Amplitude 연동', () => {
+  let tracker: Tracker
+  let warn: ReturnType<typeof vi.spyOn>
+  let order: string[]
+
+  function client() {
+    return {
+      track: vi.fn(),
+      flush: vi.fn(() => void order.push('flush')),
+      setUserId: vi.fn(),
+      setOptOut: vi.fn(),
+      reset: vi.fn(() => void order.push('reset')),
+    }
+  }
+
+  async function drain(): Promise<void> {
+    await tick()
+    await vi.advanceTimersByTimeAsync(FLUSH_WAIT)
+    await tick()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setupGlobals()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    order = []
+    const beacon = navigator.sendBeacon
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      sendBeacon: (url: string, blob: Blob) => {
+        order.push('beacon')
+        return beacon(url, blob)
+      },
+    })
+    tracker = new Tracker()
+  })
+
+  afterEach(() => {
+    tracker.destroy()
+    delete (globalThis as unknown as Record<string, unknown>).__bstageRouteHook
+    warn.mockRestore()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('허용 이벤트마다 emit에서 track을 1회 부르고, 재전송에서는 부르지 않는다', async () => {
+    const c = client()
+    deliver = false
+    tracker.setConsent(true)
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: c, events: ['*'] },
+    })
+    tracker.send('custom_event', { a: 1 })
+    await drain()
+    expect(tracker.queue().held).toBe(2)
+
+    deliver = true
+    bus.dispatchEvent(new Event('online'))
+    await drain()
+
+    expect(events().map((e) => e.name)).toEqual(['page_view', 'custom_event'])
+    expect(c.track.mock.calls.map(([type]) => type)).toEqual(['page_view', 'custom_event'])
+  })
+
+  it('미동의 상태의 page_view·click에서는 track을 부르지 않는다', async () => {
+    const c = client()
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: c, events: ['*'] },
+    })
+    ;(tracker as unknown as { auto(event: { name: string; params: object }): void }).auto({
+      name: 'click',
+      params: { tag: 'a', section: 'home' },
+    })
+    await drain()
+
+    expect(events().map((e) => e.name)).toEqual(['page_view', 'click'])
+    expect(c.track).not.toHaveBeenCalled()
+  })
+
+  it('identify·setConsent·reset을 우리 상태 변경 뒤에 전달한다 — events 생략이어도', () => {
+    const c = client()
+    tracker.setConsent(true)
+    tracker.init({ key: 'test-space', endpoint: '/collect', amplitude: { client: c } })
+
+    c.setUserId.mockImplementation(() => void order.push(`user:${tracker.ids().user?.id}`))
+    tracker.identify('u1', { plan: 'pro' })
+    expect(c.setUserId.mock.calls).toEqual([['u1']])
+
+    c.reset.mockImplementation(() => void order.push(`reset:${tracker.ids().user?.id}`))
+    tracker.reset()
+    expect(order).toEqual(['user:u1', 'beacon', 'reset:undefined'])
+    expect(c.reset).toHaveBeenCalledTimes(1)
+
+    c.setOptOut.mockImplementation(
+      () => void order.push(`optOut:${tracker.ids().consent.analytics}`),
+    )
+    tracker.setConsent(false)
+    expect(c.setOptOut.mock.calls).toEqual([[true]])
+    expect(order[order.length - 1]).toBe('optOut:false')
+    expect(c.track).not.toHaveBeenCalled()
+  })
+
+  it('init 전 identify는 init에서 setUserId 1회로, init 전 setConsent는 전달하지 않는다', () => {
+    const c = client()
+    tracker.setConsent(true)
+    tracker.identify('u1')
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: c, events: ['page_view'] },
+    })
+
+    expect(c.setUserId.mock.calls).toEqual([['u1']])
+    expect(c.track).toHaveBeenCalledTimes(1)
+    expect(c.setUserId.mock.invocationCallOrder[0]).toBeLessThan(
+      c.track.mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(c.setOptOut).not.toHaveBeenCalled()
+  })
+
+  it('숨김·pagehide에서 우리 sendBeacon 뒤에 flush하고, 공개 flush()에서는 부르지 않는다', () => {
+    const doc = new EventTarget()
+    Object.assign(document, {
+      addEventListener: doc.addEventListener.bind(doc),
+      removeEventListener: doc.removeEventListener.bind(doc),
+    })
+    const c = client()
+    tracker.setConsent(true)
+    tracker.init({ key: 'test-space', endpoint: '/collect', amplitude: { client: c } })
+
+    Object.assign(document, { visibilityState: 'hidden' })
+    doc.dispatchEvent(new Event('visibilitychange'))
+    tracker.send('custom_event')
+    dispatchEvent(new Event('pagehide'))
+    tracker.send('custom_event')
+    tracker.flush()
+
+    expect(order).toEqual(['beacon', 'flush', 'beacon', 'flush', 'beacon'])
+  })
+
+  it('track·setUserId가 던져도 수집과 상태 변경을 마치고 경고는 1회다', async () => {
+    const c = client()
+    c.track.mockImplementation(() => {
+      throw new Error('boom')
+    })
+    c.setUserId.mockImplementation(() => {
+      throw new Error('boom')
+    })
+    tracker.setConsent(true)
+    tracker.init({
+      key: 'test-space',
+      endpoint: '/collect',
+      amplitude: { client: c, events: ['*'] },
+    })
+    tracker.identify('u1')
+    tracker.send('custom_event')
+    await drain()
+
+    expect(events().map((e) => e.name)).toEqual(['page_view', 'custom_event'])
+    expect(tracker.ids().user?.id).toBe('u1')
+    expect(c.track).toHaveBeenCalledTimes(2)
+    const failed = warn.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).includes('E_AMPLITUDE_CALL_FAILED'),
+    )
+    expect(failed).toHaveLength(1)
   })
 })
 

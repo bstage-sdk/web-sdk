@@ -12,9 +12,10 @@
  *
  * @module
  */
+import { type Link, call, relay } from './amplitude.js'
 import { BATCH_MAX, Batch } from './batch.js'
 import { findTarget, readClick, readEvent } from './click.js'
-import { type Allow, allowOf, amplitudeIssue, checkConfig, logUrl } from './config.js'
+import { allowOf, amplitudeIssue, checkConfig, logUrl } from './config.js'
 import { Engagement } from './engagement.js'
 import { readEnv } from './env.js'
 import { Identity, type IdSnapshot } from './identity.js'
@@ -83,7 +84,7 @@ export class Tracker {
   private revived = false
   private stopped = false
   private snapshot: IdSnapshot | null = null
-  private amplitude: { client: AmplitudeClient; allow: Allow } | null = null
+  private amplitude: Link | null = null
 
   get ready(): boolean {
     return this.config !== null
@@ -114,6 +115,9 @@ export class Tracker {
       else {
         const { client, events } = merged.amplitude
         this.amplitude = { client, allow: allowOf(events) }
+        // TODO(v2 #11): init 전 identify를 첫 page_view보다 먼저 넘긴다. init 전 setConsent는 넘기지 않는다
+        const userId = this.identity.peek().user?.id
+        if (userId) this.tell((amp) => amp.setUserId(userId))
       }
     }
     this.env = readEnv()
@@ -129,17 +133,22 @@ export class Tracker {
 
   identify(userId: string, props?: User['props']): void {
     this.identity.identify(userId, safeProps(props))
+    // TODO(v2 #11): props는 넘기지 않는다
+    this.tell((amp) => amp.setUserId(userId))
   }
 
   /** ⛔ flush가 먼저다 — 배치는 flush 시점의 스냅샷으로 나가서, 순서를 바꾸면 로그아웃 전 이벤트가 user 없이 나간다 */
   reset(): void {
     this.batch.flush()
     this.identity.reset()
+    // TODO(v2 #11): ⛔ user를 비운 뒤다 — 앞서면 Amplitude의 새 기기에 이전 user_id가 붙는다
+    this.tell((amp) => amp.reset())
   }
 
   setConsent(analytics: boolean): void {
     this.batch.flush()
     this.identity.setConsent(analytics)
+    this.tell((amp) => amp.setOptOut(analytics !== true))
 
     if (analytics === true) {
       void this.persist.enable().then(() => this.retry())
@@ -258,6 +267,19 @@ export class Tracker {
     this.owned.add(event.evtId)
     this.batch.add(event)
     this.persist.hold([event], this.snapshot)
+    // TODO(v2 #11): ⛔ 자리는 여기 하나다 — deliver·ship·retry에 두면 재전송·분할 조각마다 다시 불린다
+    relay(this.amplitude, event, this.snapshot)
+  }
+
+  /** 연동이 켜져 있을 때만 주입 객체를 부른다. 던져도 수집은 계속한다 */
+  private tell(fn: (client: AmplitudeClient) => unknown): void {
+    if (this.amplitude) call(this.amplitude, fn)
+  }
+
+  /** 페이지를 떠날 때의 flush. ⛔ 우리 `sendBeacon`이 keepalive 예산을 먼저 쓴다 */
+  private leave(): void {
+    this.batch.flush()
+    this.tell((amp) => amp.flush())
   }
 
   /**
@@ -450,11 +472,11 @@ export class Tracker {
     document.addEventListener(
       'visibilitychange',
       () => {
-        if (document.visibilityState === 'hidden') this.batch.flush()
+        if (document.visibilityState === 'hidden') this.leave()
       },
       { signal },
     )
-    addEventListener('pagehide', () => this.batch.flush(), { signal })
+    addEventListener('pagehide', () => this.leave(), { signal })
     addEventListener('online', () => void this.retry(), { signal })
 
     document.addEventListener('click', (event) => this.click(event), { capture: true, signal })

@@ -17,6 +17,7 @@
  * | `E_PATH_DOT_SEGMENT` | path에 `.`·`..` 세그먼트(퍼센트 인코딩 포함)가 있다 |
  * | `E_AMPLITUDE_CLIENT_INVALID` | `amplitude.client`에 다섯 메서드 중 함수가 아닌 것이 있다(수집은 시작한다) |
  * | `E_AMPLITUDE_EVENTS_INVALID` | `amplitude.events`가 문자열 배열이 아니다(수집은 시작한다) |
+ * | `E_AMPLITUDE_CALL_FAILED` | `amplitude.client` 호출이나 이벤트 변환이 던졌다(연동당 1회 · 수집은 계속한다) |
  *
  * @module
  */
