@@ -11,7 +11,7 @@ type Case = {
   output: unknown
 }
 
-// TODO(v2 #11): 앱이 이 fixture를 바이트 그대로 복사해 같은 사례를 검사한다
+// ⛔ 앱 SDK가 이 fixture를 바이트 그대로 복사해 같은 사례를 검사한다 — 바꾸면 앱 쪽 사본도 함께 바꾼다
 describe('toEvent', () => {
   it('골든 fixture의 모든 사례와 일치한다', () => {
     for (const { name, input, output } of golden as Case[]) {

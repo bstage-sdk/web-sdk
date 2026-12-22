@@ -404,7 +404,6 @@ describe('Tracker — 전송 1회 보장', () => {
   })
 })
 
-// TODO(v2 #16): init 결과 반환 · 실패하면 수집도 Amplitude 호출도 없다
 describe('Tracker — init 결과', () => {
   let warn: ReturnType<typeof vi.spyOn>
   const trackers: Tracker[] = []
@@ -572,7 +571,6 @@ describe('Tracker — amplitude 설정 검사', () => {
   })
 })
 
-// TODO(v2 #11): 주입한 client에 넘기는 메서드·인자·순서·횟수만 본다
 describe('Tracker — Amplitude 연동', () => {
   let tracker: Tracker
   let warn: ReturnType<typeof vi.spyOn>

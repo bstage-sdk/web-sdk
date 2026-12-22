@@ -29,7 +29,6 @@ export function readBridge(value: unknown): BridgeState | null {
   if (typeof value !== 'object' || value === null) return null
   const raw = value as Record<string, unknown>
   if (raw.v !== 1 || typeof raw.consent !== 'boolean') return null
-  // TODO(v2 #12): 미동의면 식별자를 싣지 않는 계약이라 나머지 필드는 읽지 않는다
   if (!raw.consent) return { consent: false }
 
   const { bId, sId, startedAt, userId, ampDeviceId, ampSessionId } = raw

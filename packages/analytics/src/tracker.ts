@@ -96,7 +96,6 @@ export class Tracker {
 
   init(config: Partial<InitConfig> = {}): InitResult {
     if (this.ready) return { ok: true }
-    // TODO(v2 #16): 문서가 없는 환경은 지금처럼 경고 없이 돌아가고 결과로만 알린다
     if (typeof document === 'undefined') {
       return failure('E_NO_DOCUMENT: document is unavailable; analytics did not start')
     }
@@ -120,8 +119,8 @@ export class Tracker {
       else {
         const { client, events } = merged.amplitude
         this.amplitude = { client, allow: allowOf(events) }
-        // TODO(v2 #11): init 전 identify를 첫 page_view보다 먼저 넘긴다. init 전 setConsent는 넘기지 않는다
-        // TODO(v2 #12): 브릿지가 있으면 applyBridge()가 setUserId를 1회 넘긴다
+        // init 전 identify는 첫 page_view보다 먼저 넘기고, init 전 setConsent는 넘기지 않는다.
+        // 브릿지가 있으면 applyBridge()가 setUserId를 1회 넘긴다
         const userId = this.identity.peek().user?.id
         if (userId && !bridge) this.tell((amp) => amp.setUserId(userId))
       }
@@ -129,7 +128,7 @@ export class Tracker {
     this.env = readEnv()
     this.stopped = false
     this.watch()
-    // TODO(v2 #12): 첫 page_view보다 먼저다 — 그래야 첫 화면부터 앱의 bId·동의로 나간다
+    // ⛔ 첫 page_view보다 먼저다 — 그래야 첫 화면부터 앱의 bId·동의로 나간다
     if (bridge) this.applyBridge(bridge)
     this.impressions = new Impressions(resolveOpt(merged.impression), (params) =>
       this.auto({ name: 'impression', params }),
@@ -142,7 +141,7 @@ export class Tracker {
   identify(userId: string, props?: User['props']): void {
     if (this.locked()) return
     this.identity.identify(userId, safeProps(props))
-    // TODO(v2 #11): props는 넘기지 않는다
+    // ⛔ props는 넘기지 않는다 — 제3자 수신처로 사용자 속성이 나간다
     this.tell((amp) => amp.setUserId(userId))
   }
 
@@ -151,7 +150,7 @@ export class Tracker {
     if (this.locked()) return
     this.batch.flush()
     this.identity.reset()
-    // TODO(v2 #11): ⛔ user를 비운 뒤다 — 앞서면 Amplitude의 새 기기에 이전 user_id가 붙는다
+    // ⛔ user를 비운 뒤다 — 앞서면 Amplitude의 새 기기에 이전 user_id가 붙는다
     this.tell((amp) => amp.reset())
   }
 
@@ -325,7 +324,7 @@ export class Tracker {
     this.owned.add(event.evtId)
     this.batch.add(event)
     this.persist.hold([event], this.snapshot)
-    // TODO(v2 #11): ⛔ 자리는 여기 하나다 — deliver·ship·retry에 두면 재전송·분할 조각마다 다시 불린다
+    // ⛔ 자리는 여기 하나다 — deliver·ship·retry에 두면 재전송·분할 조각마다 다시 불린다
     relay(this.amplitude, event, this.snapshot)
   }
 
