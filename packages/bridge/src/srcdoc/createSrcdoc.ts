@@ -2,6 +2,7 @@ import { isValidNonce, isValidSession } from '../protocol/session.js'
 import { bridgeRuntime } from '../frame/runtime.js'
 import { createBridgeFetch } from '../frame/createBridgeFetch.js'
 import { installDirectFetch } from '../frame/directFetch.js'
+import { installServiceGuard } from '../frame/serviceGuard.js'
 import { installErrorReport } from '../frame/errorReport.js'
 import {
   REPORT_COUNT_MAX,
@@ -281,6 +282,9 @@ function bootstrapScript(o: {
     // 라우터는 항상 심는다. ready.then이 엔트리 로드(아래 client.ready.then)보다 먼저 등록돼야 템플릿보다 먼저 스냅샷을 잡는다.
     `var installDirectFetch = ${installDirectFetch.toString()};`,
     'installDirectFetch(globalThis, client, { hostOrigin: HOST_ORIGIN });',
+    // 일반 fetch·XHR·sendBeacon의 `/svc`를 막는다. 라우터가 원래 fetch를 잡은 뒤, 템플릿 로드 전에 설치한다.
+    `var installServiceGuard = ${installServiceGuard.toString()};`,
+    'installServiceGuard(globalThis, client, { hostOrigin: HOST_ORIGIN });',
     // 에러 수집기는 엔트리(템플릿)보다 먼저 리스너를 건다. 상한은 호스트 검증기와 같은 프로토콜 값이다.
     `var installErrorReport = ${installErrorReport.toString()};`,
     'var reportError = installErrorReport(globalThis, client, {',

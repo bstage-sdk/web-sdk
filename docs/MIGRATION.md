@@ -51,6 +51,24 @@
 
 ---
 
+## → bridge 0.22.0
+
+### 격리 페이지의 일반 `fetch`로 `/svc`를 부르지 못한다 — `판단` · `필수`
+
+**영향**
+
+- 격리 프레임으로 뜨는 템플릿 가운데 `fetch`·`XMLHttpRequest`·`navigator.sendBeacon`으로 스테이지 도메인의 `/svc/...`를 부르는 것. 소스에서 `/svc`를 검색해 확인합니다(`${base}/svc`처럼 이어 붙인 주소 포함).
+- `/gw`만 쓰는 프로젝트는 할 일이 없습니다.
+
+**변경 내용**
+
+- `/svc`는 플랫폼 내부 경로라 템플릿에서 지원하지 않습니다. 플랫폼이 허용하지 않은 배치에서는 `TypeError`(`/svc is not allowed, use /gw`)로 거절합니다.
+- 플랫폼이 `/svc/`를 허용 목록(`gatewayPrefixes`)에서 빼고 새 bridge를 반영하면 **템플릿을 다시 빌드하지 않아도** 적용됩니다.
+
+**적용**
+
+1. (판단) `/svc` 호출을 게이트웨이 API Reference의 대응 경로(`/gw/...`)로 바꾸고, 앱 키에 필요한 scope가 있는지 확인합니다.
+
 ## → bridge 0.21.0 · ai-toolkit 0.21.0
 
 ### 템플릿 웹폰트는 `fonts.json`으로(AGENTS.md v21) — `자동` · `선택`

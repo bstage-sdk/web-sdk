@@ -381,18 +381,21 @@ connect-src https: wss:; frame-src {frameOrigins… | 'none'}; form-action 'none
 - 부트스트랩이 템플릿 코드보다 먼저 `globalThis.__bstage_fetch__`(쓰기 불가)를 설치합니다. inline 모드용으로 쓰인 템플릿이
   부르는 그 이름입니다. `new URL(input, hostOrigin)`으로 정규화한 뒤 갈래를 나눕니다.
 
-| 목적지                                                                        | 갈래                                                                                                  |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| hostOrigin + 경로가 init `gatewayPrefixes` 안(web-base는 `['/gw/', '/svc/']`) | 브리지 fetch(기존 프로토콜, 호스트가 다시 판정하고 토큰을 붙입니다)                                   |
-| origin이 init `partnerOrigins`와 정확히 일치                                  | 브리지 fetch(`partnerFetchImpl`)                                                                      |
-| 그 밖의 https                                                                 | 프레임의 원래 `fetch`(부트스트랩 때 잡은 참조), `credentials: 'omit'`·`referrerPolicy: 'no-referrer'` |
-| hostOrigin의 게이트웨이 밖 경로, https가 아닌 스킴(http·data·blob 등)         | `TypeError`(혼동을 막으려고 직접 보내지 않습니다)                                                     |
+| 목적지                                                                | 갈래                                                                                                  |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| hostOrigin + 경로가 init `gatewayPrefixes` 안(예: `['/gw/']`)         | 브리지 fetch(기존 프로토콜, 호스트가 다시 판정하고 토큰을 붙입니다)                                   |
+| origin이 init `partnerOrigins`와 정확히 일치                          | 브리지 fetch(`partnerFetchImpl`)                                                                      |
+| 그 밖의 https                                                         | 프레임의 원래 `fetch`(부트스트랩 때 잡은 참조), `credentials: 'omit'`·`referrerPolicy: 'no-referrer'` |
+| hostOrigin의 게이트웨이 밖 경로, https가 아닌 스킴(http·data·blob 등) | `TypeError`(혼동을 막으려고 직접 보내지 않습니다)                                                     |
 
 - init에 `gatewayPrefixes`(호스트 `policy.gatewayPrefixes`)가 실립니다. 판정의 정본은 여전히 호스트 정책이고, 프레임 라우터는
   보낼 길만 고릅니다. 필드가 없는 옛 호스트면 hostOrigin 요청은 경로와 무관하게 브리지로 보냅니다.
 - 라우터는 판정·전송에 쓰는 전역(`fetch`·`URL`과 그 접근자·`String.prototype.slice`·`Promise.prototype.then`·`Object.assign`)과
   init의 라우팅 목록 사본을 부트스트랩 때 잡아 둡니다. 템플릿이 나중에 전역·프로토타입·`getInit()` 객체를 바꿔도 갈래는 바뀌지 않습니다(테스트로 고정).
   갈래가 바뀌더라도 토큰은 새지 않습니다 — 브리지로 간 요청은 호스트가 따로 판정하고, 직접 간 요청에는 토큰이 없습니다.
+- **일반 `fetch`·`XMLHttpRequest`·`navigator.sendBeacon`의 `/svc`**: init `gatewayPrefixes`에 없는 hostOrigin의 `/svc` 경로를 부트스트랩이
+  막습니다(`fetch`는 `TypeError` reject, `open`은 `TypeError`, `sendBeacon`은 `false`와 콘솔 경고). `/svc/`를 허용한 배치와
+  `gatewayPrefixes`를 싣지 않는 옛 호스트에서는 막지 않습니다. 실수를 막는 장치이며 보안 경계가 아닙니다.
 - 직접 호출에 인증 헤더를 **붙이지 않습니다.** 템플릿이 스스로 넣은 헤더는 그대로 갑니다.
 - `__bstage_bridge__.fetch`(브리지 fetch)와 호스트의 external 갈래(`allowExternal`)는 그대로 동작합니다(호환).
 - core `BstageClient`는 프레임 안에서 계속 브리지 fetch를 씁니다 — 기본 목적지가 게이트웨이(`gatewayBase`)라 토큰이 필요한 쪽입니다.
@@ -408,7 +411,7 @@ connect-src https: wss:; frame-src {frameOrigins… | 'none'}; form-action 'none
   `null`을 credentials와 함께 허용하는 CORS는 다른 sandbox 문서에도 열리는 것이므로 API 쪽에서 피합니다.
 - **토큰은 여전히 프레임에 들어가지 않습니다.** 팬 토큰·쿠키는 호스트 `fetchImpl`·`partnerFetchImpl`이 브리지 요청에만 붙입니다.
 - **같은 origin 게이트웨이·`/svc`는 브리지로만** 갑니다 — 단 이것은 `__bstage_fetch__` 라우터의 보장입니다. 전역 `fetch`·`XMLHttpRequest`·
-  `navigator.sendBeacon`·`EventSource`·`WebSocket`은 그대로 남고 CSP `https:`는 hostOrigin도 포함하므로, 템플릿은 hostOrigin에
+  `navigator.sendBeacon`은 위의 `/svc` 차단 말고는 그대로이고 `EventSource`·`WebSocket`은 손대지 않으며 CSP `https:`는 hostOrigin도 포함하므로, 템플릿은 hostOrigin에
   직접(`credentials: 'include'`, `mode: 'no-cors'`, `sendBeacon`은 항상 자격증명 포함) 요청을 보낼 수 있습니다. 이 요청은 브리지의
   거절 규칙(`gatewayDenyPrefixes`·`gatewayDenySegments`)·상한을 거치지 않습니다. opaque origin에서 나가 cross-site로 취급되므로
   **`SameSite=None` 쿠키만** 실리고, 응답은 호스트 CORS가 `null`을 허용하지 않으면 읽히지 않습니다(부작용은 일어날 수 있습니다).
