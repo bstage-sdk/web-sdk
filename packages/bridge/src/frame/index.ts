@@ -8,6 +8,11 @@ export {
   type DirectRoute,
 } from './directFetch.js'
 export {
+  installServiceGuard,
+  type ServiceGuardConfig,
+  type ServiceGuardGlobal,
+} from './serviceGuard.js'
+export {
   installErrorReport,
   type ErrorReportConfig,
   type ErrorReportGlobal,

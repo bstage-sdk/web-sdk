@@ -93,7 +93,10 @@ function frameRealm(link: ReturnType<typeof createFakeLink>, nativeFetch: unknow
   return { context: createContext(sandbox), sandbox, define }
 }
 
-function hostFor(link: ReturnType<typeof createFakeLink>) {
+function hostFor(
+  link: ReturnType<typeof createFakeLink>,
+  gatewayPrefixes: string[] = ['/gw/', '/svc/'],
+) {
   const fetchImpl = vi.fn(async () => new Response('gateway'))
   const partnerFetchImpl = vi.fn(async () => new Response('partner'))
   createBridgeHost({
@@ -112,7 +115,7 @@ function hostFor(link: ReturnType<typeof createFakeLink>) {
     },
     fetchImpl,
     partnerFetchImpl,
-    policy: { gatewayPrefixes: ['/gw/', '/svc/'] },
+    policy: { gatewayPrefixes },
   })
   return { fetchImpl, partnerFetchImpl }
 }
@@ -178,6 +181,38 @@ describe('부트스트랩(빈 realm) — 프레임 네트워크 라우터', () =
     await expect(routed('http://api.example.org/v1')).rejects.toThrow('destination not allowed')
     expect(nativeFetch).toHaveBeenCalledTimes(2)
     expect(realm.sandbox.__bstage_fetch__).toBe(routed)
+  })
+
+  it('호스트가 /svc/를 허용하지 않으면 일반 fetch도 /svc를 막고, 외부 직접 호출은 그대로다', async () => {
+    const link = createFakeLink()
+    const { fetchImpl } = hostFor(link, ['/gw/'])
+    const nativeFetch = vi.fn(async () => new Response('native'))
+    const realm = frameRealm(link, nativeFetch)
+    runInContext(scriptOf(createSrcdoc(OPTS)), realm.context)
+    await flush(10)
+    const plain = realm.sandbox.fetch as typeof fetch
+    const routed = realm.sandbox.__bstage_fetch__ as typeof fetch
+
+    await expect(plain(`${HOST_ORIGIN}/svc/space/api/v1/space`)).rejects.toThrow(
+      '/svc is not allowed',
+    )
+    await expect(routed('/svc/space/api/v1/space')).rejects.toThrow('destination not allowed')
+    expect(nativeFetch).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+
+    await expect((await plain('https://api.example.org/v1')).text()).resolves.toBe('native')
+    await expect((await routed('https://api.example.org/v1')).text()).resolves.toBe('native')
+  })
+
+  it('호스트가 /svc/를 허용한 배치에서는 일반 fetch의 /svc가 그대로 나간다', async () => {
+    const link = createFakeLink()
+    hostFor(link)
+    const nativeFetch = vi.fn(async () => new Response('native'))
+    const realm = frameRealm(link, nativeFetch)
+    runInContext(scriptOf(createSrcdoc(OPTS)), realm.context)
+    await flush(10)
+    const res = await (realm.sandbox.fetch as typeof fetch)(`${HOST_ORIGIN}/svc/x`)
+    await expect(res.text()).resolves.toBe('native')
   })
 
   it('브리지 fetch(__bstage_bridge__.fetch)는 그대로 외부 갈래를 중계한다(allowExternal 호환)', async () => {
