@@ -9,12 +9,14 @@
  * | `E_PARAMS_TOO_LARGE` | `params` JSON 크기가 `EVENT_MAX`를 넘거나 직렬화가 안 된다 | 이벤트 드롭 |
  * | `E_PARAMS_LIMIT` | `params`가 `PARAM_LIMIT`(키 수·키 길이·값 길이)를 넘겼다 | 경고만, 그대로 전송 |
  * | `E_EVENT_TOO_LARGE` | 더 쪼갤 수 없는 이벤트 1건이 전송 body 상한을 넘는다 | 이벤트 드롭 |
+ * | `E_COOKIE_DOMAIN_MISMATCH` | `cookieDomain`이 현재 호스트이거나 그 상위가 아니다 | 호스트 전용 쿠키로 수집 |
+ * | `E_COOKIE_DOMAIN_REJECTED` | 브라우저가 `cookieDomain` 쿠키를 받지 않는다(public suffix 등) | 호스트 전용 쿠키로 수집 |
  *
  * @module
  */
 import { BATCH_MAX, Batch } from './batch.js'
 import { findTarget, readClick, readEvent } from './click.js'
-import { checkConfig, logUrl } from './config.js'
+import { checkConfig, cookieDomain, logUrl } from './config.js'
 import { Engagement } from './engagement.js'
 import { readEnv } from './env.js'
 import { Identity, type IdSnapshot } from './identity.js'
@@ -25,6 +27,7 @@ import { Persist } from './persist.js'
 import { type Held, backoff } from './queue.js'
 import { hookRoute, onRoute } from './route.js'
 import { ScrollDepth, readRatio } from './scroll.js'
+import { canScope, cookies } from './store.js'
 import { overBodyMax, post } from './transport.js'
 import type {
   ClickParams,
@@ -104,6 +107,7 @@ export class Tracker {
       return false
     }
 
+    if (merged.cookieDomain !== undefined) this.scope(merged.cookieDomain)
     this.config = merged as InitConfig
     this.env = readEnv()
     this.stopped = false
@@ -114,6 +118,18 @@ export class Tracker {
     this.impressions.start()
     this.pageView(this.revived ? 'navigate' : readLoad())
     return true
+  }
+
+  private scope(raw: string): void {
+    const domain = cookieDomain(raw)
+    if (domain && canScope(domain)) {
+      this.identity.useStore(cookies(domain))
+      return
+    }
+    const issue = domain
+      ? 'E_COOKIE_DOMAIN_REJECTED: the browser rejected cookies for cookieDomain'
+      : 'E_COOKIE_DOMAIN_MISMATCH: cookieDomain does not match the current host'
+    console.warn(`[bstage-analytics] ${issue}; using host-only cookies`)
   }
 
   identify(userId: string, props?: User['props']): void {

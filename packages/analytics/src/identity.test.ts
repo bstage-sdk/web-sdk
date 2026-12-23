@@ -214,3 +214,49 @@ describe('동의 철회 — 보안 리뷰 대응', () => {
     expect(store.get(SID_NAME)).toBe(before)
   })
 })
+
+describe('cookie domain 적용', () => {
+  it('호스트 전용 값을 새 저장소로 옮기고 호스트 전용을 지운다', () => {
+    const host = memory()
+    host.data.set(BID_NAME, 'b-host')
+    host.data.set(SID_NAME, 's1|1000|1000')
+    const next = memory()
+    const identity = new Identity(host, () => 1000)
+
+    identity.useStore(next)
+    identity.setConsent(true)
+
+    expect(host.data.size).toBe(0)
+    expect(next.data.get(SID_NAME)).toBe('s1|1000|1000')
+    expect(identity.touch().bId).toBe('b-host')
+  })
+
+  it('새 저장소에 이미 값이 있으면 그 값을 남긴다', () => {
+    const host = memory()
+    host.data.set(BID_NAME, 'b-host')
+    const next = memory()
+    next.data.set(BID_NAME, 'b-domain')
+    const identity = new Identity(host, () => 1000)
+
+    identity.useStore(next)
+
+    expect(host.data.has(BID_NAME)).toBe(false)
+    expect(next.data.get(BID_NAME)).toBe('b-domain')
+  })
+
+  it('적용 전에 동의를 철회했으면 새 저장소의 값도 지운다', () => {
+    const host = memory()
+    const next = memory()
+    next.data.set(BID_NAME, 'b-old')
+    next.data.set(SID_NAME, 's1|1000|1000')
+    const identity = new Identity(host, () => 1000)
+    identity.setConsent(false)
+    identity.setConsent(true)
+
+    identity.useStore(next)
+
+    expect(next.data.has(BID_NAME)).toBe(false)
+    expect(next.data.has(SID_NAME)).toBe(false)
+    expect(identity.touch().bId).not.toBe('b-old')
+  })
+})

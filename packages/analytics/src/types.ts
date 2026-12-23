@@ -190,4 +190,6 @@ export interface InitConfig {
   path?: string
   /** impression 발화 임계값 덮어쓰기. 지정한 키만 기본값을 대체한다 */
   impression?: Partial<ImpressionOpt>
+  /** 식별 쿠키의 `domain`. 현재 호스트이거나 그 상위여야 한다. 생략하면 호스트 전용 쿠키를 쓴다 */
+  cookieDomain?: string
 }

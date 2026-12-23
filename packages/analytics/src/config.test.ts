@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkConfig, logUrl } from './config.js'
+import { checkConfig, cookieDomain, logUrl } from './config.js'
 
 describe('checkConfig', () => {
   it('key가 없으면 코드를 돌려준다', () => {
@@ -134,5 +134,24 @@ describe('path override', () => {
 
   it('path 오류면 수집을 시작하지 않는다', () => {
     expect(check('collect')).toMatch(/; analytics did not start$/)
+  })
+})
+
+describe('cookieDomain', () => {
+  const page = 'https://a.example.com/x'
+
+  it('앞의 점을 떼고 소문자로 맞춘다', () => {
+    expect(cookieDomain('.Example.COM', page)).toBe('example.com')
+  })
+
+  it('현재 호스트와 같은 값을 받는다', () => {
+    expect(cookieDomain('a.example.com', page)).toBe('a.example.com')
+  })
+
+  it('현재 호스트의 상위가 아니면 null', () => {
+    expect(cookieDomain('other.com', page)).toBeNull()
+    expect(cookieDomain('ample.com', page)).toBeNull()
+    expect(cookieDomain('b.example.com', page)).toBeNull()
+    expect(cookieDomain('', page)).toBeNull()
   })
 })
