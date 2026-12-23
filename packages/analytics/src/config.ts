@@ -83,6 +83,13 @@ function endpointIssue(endpoint: string, base: string): string | null {
   return null
 }
 
+/** 현재 호스트와 같거나 그 상위인 도메인만 정규화해 돌려준다 */
+export function cookieDomain(domain: string, base = pageBase()): string | null {
+  const host = new URL(base).hostname
+  const value = domain.replace(/^\./, '').toLowerCase()
+  return value && (host === value || host.endsWith(`.${value}`)) ? value : null
+}
+
 export function logUrl(endpoint: string, base = pageBase(), path = LOG_PATH): string {
   const url = new URL(endpoint, base)
   url.pathname = `${url.pathname.replace(/\/+$/, '')}${path}`

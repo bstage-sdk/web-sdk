@@ -25,10 +25,11 @@ interface Session {
 export class Identity {
   private tabSIdValue: string | undefined
   private granted = false
+  private revoked = false
   private user: User = {}
 
   constructor(
-    private readonly store: Store = cookieStore,
+    private store: Store = cookieStore,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -44,6 +45,7 @@ export class Identity {
     const granted = analytics === true
     this.granted = granted
     if (granted) return
+    this.revoked = true
     this.store.remove(BID_NAME)
     this.store.remove(SID_NAME)
     this.reset()
@@ -55,6 +57,21 @@ export class Identity {
 
   reset(): void {
     this.user = {}
+  }
+
+  /** ⛔ 지운 뒤에 다시 읽는다 — 새 값을 먼저 쓰면 같은 이름의 쿠키가 둘 남아 어느 값이 읽힐지 정해지지 않는다 */
+  useStore(next: Store): void {
+    for (const [name, age] of [
+      [BID_NAME, BID_AGE],
+      [SID_NAME, IDLE_MAX / 1000],
+    ] as const) {
+      const prev = this.store.get(name)
+      this.store.remove(name)
+      if (this.revoked) next.remove(name)
+      else if (prev && !next.get(name)) next.set(name, prev, age)
+    }
+    this.store = next
+    this.revoked = false
   }
 
   touch(): IdSnapshot {

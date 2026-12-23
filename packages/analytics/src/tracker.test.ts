@@ -379,6 +379,51 @@ describe('Tracker — 전송 1회 보장', () => {
     expect(after?.sId).toBe(before?.sId)
   })
 
+  it('cookieDomain이 검증되면 식별 쿠키에 domain을 붙인다', () => {
+    tracker.setConsent(true)
+    tracker.init({ key: 'test-space', endpoint: '/collect', cookieDomain: 'space.test' })
+
+    expect(document.cookie).toContain('; domain=space.test')
+  })
+
+  it('cookieDomain이 호스트와 맞지 않으면 경고하고 호스트 전용으로 수집한다', () => {
+    const warned: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((message: unknown) => {
+      warned.push(String(message))
+    })
+
+    tracker.setConsent(true)
+    const ok = tracker.init({ key: 'test-space', endpoint: '/collect', cookieDomain: 'other.test' })
+    spy.mockRestore()
+
+    expect(ok).toBe(true)
+    expect(warned.filter((w) => w.includes('E_COOKIE_DOMAIN_MISMATCH'))).toHaveLength(1)
+    expect(document.cookie).toContain('_bsa_')
+    expect(document.cookie).not.toContain('domain=')
+  })
+
+  it('브라우저가 domain 쿠키를 버리면 경고하고 호스트 전용으로 수집한다', () => {
+    let raw = ''
+    Object.defineProperty(document, 'cookie', {
+      get: () => raw,
+      set: (line: string) => {
+        if (!line.includes('domain=')) raw = line
+      },
+    })
+    const warned: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((message: unknown) => {
+      warned.push(String(message))
+    })
+
+    tracker.setConsent(true)
+    const ok = tracker.init({ key: 'test-space', endpoint: '/collect', cookieDomain: 'space.test' })
+    spy.mockRestore()
+
+    expect(ok).toBe(true)
+    expect(warned.filter((w) => w.includes('E_COOKIE_DOMAIN_REJECTED'))).toHaveLength(1)
+    expect(raw).toContain('_bsa_')
+  })
+
   it('전송에 실패한 보관분은 버퍼가 빈 뒤에 재전송된다', async () => {
     deliver = false
     tracker.setConsent(true)
